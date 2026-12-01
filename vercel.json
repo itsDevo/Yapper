@@ -5,11 +5,8 @@
   "functions": {
     "app.py": {
       "maxDuration": 60,
-      "includeFiles": "backend/prompts/**",
+      "includeFiles": "{backend/prompts/**,frontend/index.html,frontend/css/**,frontend/generated/**}",
       "excludeFiles": "{eval/**,report/**,frontend/src/**,frontend/tests/**,backend/tests/**,**/__pycache__/**}"
     }
-  },
-  "rewrites": [
-    { "source": "/", "destination": "/index.html" }
-  ]
+  }
 }

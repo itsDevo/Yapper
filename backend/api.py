@@ -666,6 +666,6 @@ def memory_search(learner_id: int, q: str, language: str | None = None):
 
 app.include_router(api)
 
-# Vercel serves the built frontend through its CDN. Locally, FastAPI serves it too.
-if not os.getenv("VERCEL"):
-    app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="frontend")
+# Serve the frontend from FastAPI as well, so generated assets remain reachable
+# when a host does not publish the build's public/ directory to its CDN.
+app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="frontend")
