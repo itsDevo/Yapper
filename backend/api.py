@@ -232,6 +232,11 @@ def update_learner(learner_id: int, body: LearnerUpdate):
 
 @api.post("/session/start")
 def start_session(body: SessionStart):
+    selected = current_provider.get()
+    if not selected and not config.FAKE_LLM:
+        configured_key = config.OPENROUTER_API_KEY if config.TEXT_ONLY else config.OPENAI_API_KEY
+        if not configured_key:
+            raise HTTPException(400, "Add your OpenAI or OpenRouter API key in Advanced settings before starting a conversation.")
     _learner_or_404(body.learner_id)
     language = _language_or_400(body.target_language) if body.target_language else None
     learner = db.learner_in(body.learner_id, language)

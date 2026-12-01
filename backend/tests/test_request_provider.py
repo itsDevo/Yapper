@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from fastapi import FastAPI
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from request_provider import Provider, ProviderMiddleware, current_provider
@@ -10,6 +11,19 @@ from tutor import llm
 
 
 class PersonalProviderTests(unittest.TestCase):
+    def test_missing_personal_and_server_key_rejected_before_session_write(self):
+        import config
+        from api import start_session
+        from schemas import SessionStart
+
+        with patch.object(config, "FAKE_LLM", False), patch.object(config, "TEXT_ONLY", False), \
+             patch.object(config, "OPENAI_API_KEY", ""), \
+             patch("api._learner_or_404", side_effect=AssertionError("database touched")):
+            with self.assertRaises(HTTPException) as result:
+                start_session(SessionStart(learner_id=1))
+        self.assertEqual(result.exception.status_code, 400)
+        self.assertIn("Advanced settings", result.exception.detail)
+
     def test_scoped_headers_and_rejection(self):
         app = FastAPI()
         app.add_middleware(ProviderMiddleware)
