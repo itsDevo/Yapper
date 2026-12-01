@@ -155,7 +155,7 @@ async def provider_usage():
             data = response.json().get("data", {})
             return {"provider": "openrouter", "status": "ok", "usage": data.get("usage"),
                     "limit": data.get("limit"), "remaining": data.get("limit_remaining"),
-                    "reset": data.get("limit_reset")}
+                    "reset": data.get("limit_reset"), "free_requests": data.get("free_model_daily_requests")}
         except (httpx.HTTPError, ValueError, AttributeError):
             return {"provider": "openrouter", "status": "unavailable"}
 

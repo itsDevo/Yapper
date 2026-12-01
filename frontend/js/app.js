@@ -226,6 +226,7 @@ boot().catch((error) => {
   document.querySelector("main").classList.add("hidden");
   document.getElementById("onboarding").classList.add("hidden");
   $("app-loading-spinner").classList.add("hidden");
+    document.querySelector("#app-loading .circular-loader-host")?.classList.add("hidden");
   $("app-loading-status").textContent = error.message;
   $("app-loading-retry").classList.remove("hidden");
 });

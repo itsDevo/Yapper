@@ -9,11 +9,23 @@ import SplitText from './components/SplitText';
 import CurvedLoop from './components/CurvedLoop';
 import Navigation from './Navigation';
 import Scanner from './components/Scanner';
+import CircularText from './components/CircularText';
 import { t } from './i18n';
 import { enhanceButtons, mountExerciseCards, mountStats } from './enhancements';
 import { mountPageWidgets } from './widgets';
 import { installDisclosureMotion } from './disclosureMotion';
 import '../css/design.css';
+
+// Render inside existing loading containers so their visibility and text remain accessible.
+for (const container of document.querySelectorAll('#app-loading, .section-loading')) {
+  const spinner = container.querySelector('.app-loading-spinner');
+  if (!spinner) continue;
+  const host = document.createElement('span');
+  host.className = 'circular-loader-host';
+  spinner.classList.add('hidden');
+  spinner.after(host);
+  createRoot(host).render(<CircularText text="YAPPER*TUTOR*" spinDuration={16} size={104} fontSize={15} ring />);
+}
 
 function CursorEffect() {
   const query = '(min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)';

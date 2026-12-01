@@ -7,7 +7,7 @@
   <title>Yapper</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.35' cy='.35'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.4' stop-color='%233ee08f'/%3E%3Cstop offset='1' stop-color='%23063'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='14' fill='url(%23g)'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="generated/app.css?v=9fa9c54d6655">
+  <link rel="stylesheet" href="generated/app.css?v=6edd9a829ba8">
 </head>
 <body>
   <div id="scanner-background" aria-hidden="true"></div>
@@ -84,24 +84,20 @@
         <!-- Keep the personal greeting as regular text so long names wrap naturally. -->
         <h1 id="home-title" class="title"></h1>
         <div id="home-services" class="home-services reveal">
-          <p class="eyebrow" data-i18n="home_services">Connected services</p>
-          <div class="home-service-row">
-            <div><span data-i18n="home_text_provider">Conversation and analysis</span><strong id="home-chat-provider"></strong></div>
-            <div class="home-service-usage" id="home-chat-usage" role="status" aria-live="polite"></div>
-            <a id="home-chat-link" class="home-service-link hidden" target="_blank" rel="noopener noreferrer"></a>
+          <h2 data-i18n="home_services">Connected services</h2>
+          <div class="home-service-grid">
+            <article class="home-service-card"><span data-i18n="home_text_provider">Conversation and analysis</span><strong id="home-chat-provider"></strong><p id="home-chat-status" class="service-status"></p>
+              <details><summary data-i18n="home_details">Details</summary><p class="home-service-usage" id="home-chat-usage" role="status" aria-live="polite"></p></details></article>
+            <article class="home-service-card"><span data-i18n="home_voice_provider">Tutor voice</span><strong id="home-voice-provider"></strong><p id="home-voice-status" class="service-status"></p>
+              <details><summary data-i18n="home_details">Details</summary><p class="home-service-usage" id="home-voice-usage" role="status" aria-live="polite"></p></details></article>
           </div>
-          <div class="home-service-row">
-            <div><span data-i18n="home_voice_provider">Tutor voice</span><strong id="home-voice-provider"></strong></div>
-            <div class="home-service-usage" id="home-voice-usage" role="status" aria-live="polite"></div>
-            <a id="home-voice-link" class="home-service-link hidden" target="_blank" rel="noopener noreferrer"></a>
-          </div>
-          <p class="home-service-note" data-i18n="home_usage_note">Usage shown here comes from your provider. It is separate from your Yapper account.</p>
         </div>
         <details id="home-api-settings" class="home-api-settings reveal">
           <summary data-i18n-title="advanced_settings" title="Advanced settings" aria-label="Advanced settings">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2 13.4 5l2.2.5 2-1 2 2-1 2 .5 2.2 1.8 1.3-1.8 1.4-.5 2.2 1 2-2 2-2-1-2.2.5-1.4 1.8-1.3-1.8-2.2-.5-2 1-2-2 1-2-.5-2.2-1.8-1.4L5 10.7l.5-2.2-1-2 2-2 2 1 2.2-.5L12 3.2Z"/><circle cx="12" cy="12" r="3"/></svg>
           </summary>
           <div class="home-api-settings-body">
+          <h2 data-i18n="advanced_settings">Advanced settings</h2>
           <button id="auth-signout" type="button" class="btn ghost hidden" data-i18n="auth_signout">Sign out</button>
           <a id="admin-link" class="btn ghost hidden" href="#admin" data-i18n="admin_link">Manage accounts</a>
           <label class="interface-language-label" for="interface-language" data-i18n="interface_language">Interface language</label>
@@ -139,6 +135,7 @@
               <button class="btn ghost" type="button" id="personal-voice-clear" data-i18n="voice_clear">Reset voice choice</button>
             </form>
             <p id="personal-voice-status" role="status" aria-live="polite"></p>
+            <button id="settings-apply" type="button" class="btn primary" data-i18n="settings_apply">Apply</button>
           </div>
         </details>
       </div>
@@ -379,6 +376,6 @@
         '<a href="http://localhost:8000">http://localhost:8000</a>.</p></div>';
     }
   </script>
-  <script type="module" src="generated/app.js?v=c61c185d91d8"></script>
+  <script type="module" src="generated/app.js?v=24dc394b4741"></script>
 </body>
 </html>

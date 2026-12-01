@@ -20,18 +20,8 @@ export async function loadHome() {
   const voice = api.personalVoice()?.provider || (chat === "openai" ? "openai" : chat === "openrouter" ? "browser" : "auto");
   $("home-chat-provider").textContent = chat ? chat === "openai" ? "OpenAI" : "OpenRouter" : t("home_no_key");
   $("home-voice-provider").textContent = voice === "elevenlabs" ? "ElevenLabs" : voice === "openai" ? "OpenAI" : voice === "browser" ? t("voice_browser") : t("home_voice_auto");
-  const link = $("home-chat-link");
-  link.classList.toggle("hidden", !chat);
-  if (chat) {
-    link.href = chat === "openai" ? "https://platform.openai.com/settings/organization/billing/credit-grants" : "https://openrouter.ai/settings/credits";
-    link.textContent = t("home_open_billing");
-  }
-  const voiceLink = $("home-voice-link");
-  voiceLink.classList.toggle("hidden", voice === "browser" || voice === "auto");
-  if (voice !== "browser" && voice !== "auto") {
-    voiceLink.href = voice === "elevenlabs" ? "https://elevenlabs.io/app/home" : "https://platform.openai.com/settings/organization/billing/credit-grants";
-    voiceLink.textContent = t("home_open_billing");
-  }
+  setStatus("home-chat-status", chat ? t("home_configured") : t("home_disconnected"), !chat);
+  setStatus("home-voice-status", voice === "browser" ? t("home_browser_ready") : voice === "auto" ? t("home_automatic") : t("home_configured"), false);
   $("home-chat-usage").textContent = chat ? "" : t("home_add_key");
   $("home-voice-usage").textContent = voice === "browser" ? t("home_browser_free") : "";
   if (voice === "auto") $("home-voice-usage").textContent = t("home_voice_auto_usage");
@@ -58,6 +48,8 @@ export async function loadHome() {
     if (request !== homeRequest) return;
     if (chat === "openrouter") $("home-chat-usage").textContent = describeOpenRouter(usage.chat);
     if (voice === "elevenlabs") $("home-voice-usage").textContent = describeElevenLabs(usage.voice);
+    if (chat === "openrouter") setStatus("home-chat-status", t(usage.chat?.status === "ok" ? "home_connected" : "home_unverified"), usage.chat?.status !== "ok");
+    if (voice === "elevenlabs") setStatus("home-voice-status", t(usage.voice?.status === "ok" ? "home_connected" : "home_unverified"), usage.voice?.status !== "ok");
   } catch (e) {
     if (request !== homeRequest) return;
     if (chat === "openrouter") $("home-chat-usage").textContent = t("home_usage_unavailable");
@@ -65,12 +57,20 @@ export async function loadHome() {
   }
 }
 
+function setStatus(id, value, offline) {
+  $(id).textContent = value;
+  $(id).classList.toggle("is-offline", offline);
+}
+
 function describeOpenRouter(data) {
   if (data?.status !== "ok") return t("home_usage_unavailable");
   const currency = (value) => new Intl.NumberFormat(getLocale(), { style: "currency", currency: "USD" }).format(value);
-  if (typeof data.remaining === "number") {
+  if (typeof data.free_requests?.remaining === "number" && typeof data.free_requests?.limit === "number")
+    return t("home_requests_of_max", { remaining: data.free_requests.remaining, max: data.free_requests.limit }) +
+      (typeof data.remaining === "number" && typeof data.limit === "number" ? ` ${t("home_of_max", { remaining: currency(data.remaining), max: currency(data.limit) })}` : "");
+  if (typeof data.remaining === "number" && typeof data.limit === "number") {
     const reset = data.reset ? ` ${t("home_reset_interval", { interval: data.reset })}` : "";
-    return t("home_key_remaining", { amount: currency(data.remaining) }) + reset;
+    return t("home_of_max", { remaining: currency(data.remaining), max: currency(data.limit) }) + reset;
   }
   if (typeof data.usage === "number") return t("home_key_used", { amount: currency(data.usage) }) + ` ${t("home_no_limit")}`;
   return t("home_usage_unavailable");
@@ -84,6 +84,11 @@ function describeElevenLabs(data) {
     ? ` ${t("home_reset_date", { date: new Date(data.resets_at * 1000).toLocaleDateString(getLocale(), { day: "numeric", month: "long", year: "numeric" }) })}` : "";
   return t("home_characters_remaining", { n: count }) + reset;
 }
+
+const settings = $("home-api-settings");
+settings.addEventListener("click", (event) => { if (event.target === settings) settings.open = false; });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") settings.open = false; });
+$("settings-apply").addEventListener("click", () => window.location.reload());
 
 onUiLanguageChange(() => {
   $("interface-language").value = getInterfaceLanguage();
@@ -144,7 +149,7 @@ $("personal-api-form").addEventListener("submit", (event) => {
     $("personal-api-key").value = "";
     $("personal-voice-key").value = "";
     $("personal-api-status").textContent = t("api_active", { provider });
-    window.location.reload();
+    $("personal-api-status").textContent = t("settings_apply_hint");
   } catch (error) {
     $("personal-api-status").textContent = error.message;
   }
@@ -153,7 +158,7 @@ $("personal-api-clear").addEventListener("click", () => {
   api.clearPersonalKey();
   $("personal-api-key").value = "";
   $("personal-api-status").textContent = t("api_cleared");
-  window.location.reload();
+  $("personal-api-status").textContent = t("settings_apply_hint");
 });
 $("personal-voice-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -168,7 +173,7 @@ $("personal-voice-form").addEventListener("submit", (event) => {
     }
     $("personal-voice-key").value = "";
     $("personal-voice-status").textContent = t("voice_active", { voice: choice });
-    window.location.reload();
+    $("personal-voice-status").textContent = t("settings_apply_hint");
   } catch (error) {
     $("personal-voice-status").textContent = error.message;
   }
@@ -177,5 +182,5 @@ $("personal-voice-clear").addEventListener("click", () => {
   api.clearPersonalVoice();
   $("personal-voice-key").value = "";
   $("personal-voice-status").textContent = t("voice_cleared");
-  window.location.reload();
+  $("personal-voice-status").textContent = t("settings_apply_hint");
 });

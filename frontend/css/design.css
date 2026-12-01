@@ -431,6 +431,26 @@ select[hidden] { display: none !important; }
 .home-service-usage .app-loading-spinner { display: inline-block; vertical-align: middle; width: 15px; height: 15px; margin-right: 10px; }
 .home-service-link { color: var(--accent-2); font-size: 13px; text-underline-offset: 3px; }
 .home-service-note { margin: 18px 5px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.home #home-title { text-align: center; padding-right: 0; }
+.home-services { border: 0; margin-top: 40px; }
+.home-services h2 { text-align: center; font-size: 22px; margin-bottom: 24px; }
+.home-service-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.home-service-card { min-width: 0; padding: 28px; border: 1px solid var(--line-strong); border-radius: 12px; background: #193a3dc9; box-shadow: 0 12px 30px #06191c30; }
+.home-service-card > span, .home-service-card > strong { display: block; text-align: center; }
+.home-service-card > span { color: var(--muted); font-size: 13px; }
+.home-service-card > strong { color: var(--ink); font-family: 'Instrument Serif', Georgia, serif; font-size: 36px; font-weight: 400; margin: 14px 0; }
+.service-status { text-align: center; margin: 8px 0 24px; color: var(--accent-2); }
+.service-status.is-offline { color: #efa99e; }
+.home-service-card details { border-top: 1px solid var(--line-strong); padding-top: 16px; }
+.home-service-card summary { cursor: pointer; color: var(--ink); text-align: center; }
+.home-service-card .home-service-usage { margin: 16px 0 0; text-align: center; overflow-wrap: anywhere; }
+.home-api-settings[open] { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #06191cba; }
+.home-api-settings[open] > summary { position: fixed; top: 20px; right: 24px; z-index: 2; background: #15363a; }
+.home-api-settings-body { width: min(620px, calc(100vw - 32px)); max-height: min(85vh, 850px); margin: 0; padding: 28px; }
+.home-api-settings-body > h2:first-child { text-align: center; padding: 0; border: 0; font-size: 24px; margin: 0 0 24px; }
+.home-api-settings h2 { text-align: center; }
+#settings-apply { display: block; width: 100%; margin-top: 22px; }
+@media (max-width: 760px) { .home-service-grid { grid-template-columns: 1fr; } }
 .home-api-settings > summary { display: grid; place-items: center; width: 36px; height: 36px; margin-left: auto; cursor: pointer; color: var(--muted); border: 1px solid transparent; border-radius: 50%; list-style: none; }
 .home-api-settings > summary::-webkit-details-marker { display: none; }
 .home-api-settings > summary svg { width: 19px; height: 19px; }
