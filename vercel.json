@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm ci --prefix frontend && npm run build --prefix frontend && python scripts/prepare_public.py",
+  "outputDirectory": "public",
   "functions": {
     "app.py": {
       "maxDuration": 60,
