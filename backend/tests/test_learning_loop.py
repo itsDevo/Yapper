@@ -300,7 +300,7 @@ class LearningLoopTests(unittest.TestCase):
             self.assertEqual(active["session_id"], session_id)
             self.assertEqual(len(active["messages"]), 3)
             with patch.object(api, "generate_cards", side_effect=RuntimeError("Provider unavailable")):
-                with self.assertRaises(RuntimeError):
+                with self.assertRaisesRegex(HTTPException, "card generation"):
                     api.end_session(api.SessionEnd(session_id=session_id))
             self.assertEqual(db.query_one("SELECT COUNT(*) AS n FROM errors")["n"], 1)
             first = api.end_session(api.SessionEnd(session_id=session_id))
@@ -326,7 +326,7 @@ class LearningLoopTests(unittest.TestCase):
             self.assertEqual(api.active_session(learner_id)["session"]["session_id"], next_session["session_id"])
             complete(api.session_turn(session_id=next_session["session_id"], text="Ieri ho andato al cinema.", audio=None))
             with patch.object(api, "session_summary", side_effect=RuntimeError("Provider outage")):
-                with self.assertRaises(RuntimeError):
+                with self.assertRaisesRegex(HTTPException, "session summary"):
                     api.end_session(api.SessionEnd(session_id=next_session["session_id"]))
             cards_before = db.query_one("SELECT COUNT(*) AS n FROM cards")["n"]
             api.end_session(api.SessionEnd(session_id=next_session["session_id"]))

@@ -7,6 +7,7 @@ import time
 import threading
 import logging
 import os
+from contextvars import ContextVar
 
 from openai import APIConnectionError, APIStatusError, APITimeoutError
 
@@ -36,6 +37,7 @@ app = FastAPI(title="Yapper")
 api = APIRouter(prefix="/api")
 _finish_lock = threading.Lock()
 log = logging.getLogger(__name__)
+_finish_stage: ContextVar[str] = ContextVar("finish_stage", default="load session")
 
 
 @api.post("/settings/environment")
@@ -385,7 +387,16 @@ async def session_turn_stream(session_id: int = Form(...), text: str | None = Fo
 def end_session(body: SessionEnd):
     # A retry must return the same result; concurrent clicks must not create duplicate cards.
     with _finish_lock:
-        return _finish_session(body)
+        token = _finish_stage.set("load session")
+        try:
+            return _finish_session(body)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            log.exception("Session finish failed during %s (session_id=%s)", _finish_stage.get(), body.session_id)
+            raise HTTPException(500, f"Could not finish the session during {_finish_stage.get()}. Please retry.") from exc
+        finally:
+            _finish_stage.reset(token)
 
 
 def _finish_session(body: SessionEnd):
@@ -396,11 +407,13 @@ def _finish_session(body: SessionEnd):
         return json.loads(session["result_json"])
     if session["ended_at"]:
         raise HTTPException(409, "This conversation was already finished")
+    _finish_stage.set("load learner and transcript")
     learner = db.learner_for_session(session)
     lang, expl, level = learner["target_language"], learner["explanation_language"], learner["level"]
 
     transcript = conversation.transcript_text(session["id"])
     if session["scenario"] == placement.SCENARIO:
+        _finish_stage.set("placement analysis")
         learner_turns = [m["text"] for m in db.get_messages(session["id"]) if m["role"] == "user"]
         result = placement.finish_placement(learner["id"], lang, transcript, learner_turns)
         output = {"summary": "", "errors": [], "cards": [], "level_suggestion": None,
@@ -416,6 +429,7 @@ def _finish_session(body: SessionEnd):
         return output
 
     # 1. Errors -> database
+    _finish_stage.set("error extraction")
     saved_errors = db.query("SELECT * FROM errors WHERE session_id = ? ORDER BY id", (session["id"],))
     if saved_errors:
         errors = [LearnerError(**r) for r in saved_errors]
@@ -429,6 +443,7 @@ def _finish_session(body: SessionEnd):
             for e in errors]
 
     # 2. Same mistake as before? Group it with past errors (vector DB), so it is counted once.
+    _finish_stage.set("vector concept matching")
     if saved_errors and all(r["concept_id"] is not None for r in saved_errors):
         concept_ids = [r["concept_id"] for r in saved_errors]
     else:
@@ -436,6 +451,7 @@ def _finish_session(body: SessionEnd):
 
     # 3. Cards. With the vector DB, a mistake that already has cards gets those cards back
     #    for review instead of near-duplicate new ones.
+    _finish_stage.set("card generation")
     to_card = list(zip(errors, error_ids))
     if config.MEMORY_MODE == "vector":
         known = concepts.concepts_with_cards(learner["id"], lang, session["id"])
@@ -459,12 +475,14 @@ def _finish_session(body: SessionEnd):
            WHERE e.session_id = ? AND c.deleted = 0 ORDER BY c.id""", (session["id"],))]
 
     # 4. Summary
+    _finish_stage.set("session summary")
     summary = session["summary"] if session["summary"] is not None else session_summary(transcript, lang, expl)
     db.execute("UPDATE sessions SET summary = ? WHERE id = ?", (summary, session["id"]))
 
     # 5. Fixed mistakes: a targeted concept that did not come back counts as one clean session, but
     #    only if the session was long enough and, for single-word targets, the learner used the word.
     #    It is marked fixed after config.FIXED_AFTER_CLEAN_SESSIONS clean sessions (memory/concepts.py).
+    _finish_stage.set("fixed mistake update")
     learner_turns = [m["text"].lower() for m in db.get_messages(session["id"]) if m["role"] == "user"]
     if config.MEMORY_MODE == "vector" and len(learner_turns) >= config.MIN_TURNS_FOR_FIXED:
         targeted = set(json.loads(session.get("target_concepts") or "[]"))
@@ -477,12 +495,14 @@ def _finish_session(body: SessionEnd):
         concepts.update_fixed(learner["id"], targeted, set(concept_ids), practised)
 
     # 6. Long-term memory: what the learner said and the summary go into the vector DB.
+    _finish_stage.set("optional memory indexing")
     try:
         retrieval.index_session(learner["id"], lang, session["id"], summary)
     except Exception as exc:
         print(f"optional memory indexing skipped: {exc!r}")
 
     # 7. Ready for the next level? Only a suggestion: the learner decides (PATCH /api/learner).
+    _finish_stage.set("level suggestion")
     try:
         level_suggestion = placement.suggest_level_up(learner["id"], lang, level, session["id"])
     except Exception as exc:   # never lose the session's results because of this optional step
@@ -493,6 +513,7 @@ def _finish_session(body: SessionEnd):
             "errors": [e.model_dump() for e in errors[: config.MAX_ERRORS_IN_SUMMARY]],
             "cards": cards_out,
             "level_suggestion": level_suggestion}
+    _finish_stage.set("save final result")
     db.execute("UPDATE sessions SET ended_at = datetime('now'), result_json = ? WHERE id = ?",
                (json.dumps(output), session["id"]))
     return output
