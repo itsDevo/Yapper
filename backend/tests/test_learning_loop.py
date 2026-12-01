@@ -332,5 +332,22 @@ class LearningLoopTests(unittest.TestCase):
             api.end_session(api.SessionEnd(session_id=next_session["session_id"]))
             self.assertEqual(db.query_one("SELECT COUNT(*) AS n FROM cards")["n"], cards_before)
 
+    def test_finish_requires_key_before_writing_analysis_and_can_retry(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
+             patch.object(db, "DB_PATH", Path(tmp) / "test.db"), \
+             patch.object(config, "FAKE_LLM", True), patch.object(config, "MEMORY_MODE", "sql"):
+            api.startup()
+            learner_id = api.create_learner(api.LearnerCreate(name="Test"))["learner_id"]
+            session_id = api.start_session(api.SessionStart(learner_id=learner_id))["session_id"]
+            complete(api.session_turn(session_id=session_id, text="Ieri ho andato al cinema.", audio=None))
+            with patch.object(config, "FAKE_LLM", False), patch.object(config, "OPENAI_API_KEY", ""), \
+                 patch.object(config, "TEXT_ONLY", False):
+                with self.assertRaisesRegex(HTTPException, "tutor API key is missing") as error:
+                    api.end_session(api.SessionEnd(session_id=session_id))
+                self.assertEqual(error.exception.status_code, 400)
+            self.assertEqual(db.query_one("SELECT COUNT(*) AS n FROM errors")["n"], 0)
+            self.assertIsNone(db.get_session(session_id)["ended_at"])
+            self.assertTrue(api.end_session(api.SessionEnd(session_id=session_id))["cards"])
+
 if __name__ == "__main__":
     unittest.main()
