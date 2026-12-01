@@ -56,7 +56,7 @@ export const setExplanationLanguage = (language) => updateProfile({ explanation_
 export async function loadLearner() {
   // Browser storage is tied to the exact origin. The account's profiles live in
   // the database and can be restored after a new browser, host, or server restart.
-  const { learners } = await api.listLearners();
+    const { learners, profile } = await api.listLearners(getLearnerId() || 0);
   const selected = learners.find((item) => item.learner_id === getLearnerId()) || learners[0];
   if (!selected) {
     learner = null;
@@ -64,7 +64,7 @@ export async function loadLearner() {
     return null;
   }
   storage.setItem(learnerKey, selected.learner_id);
-  learner = await api.getLearner(selected.learner_id);
+    learner = profile;
   const chosen = storage.getItem(languageKey());
   if (chosen && learner.supported_languages.includes(chosen)) learner.target_language = chosen;
   return learner;

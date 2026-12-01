@@ -1,8 +1,7 @@
-// Home tab: the start page. "Welcome back, Matteo." with three shortcuts: talk in the language being
-// learned, the cards due, and the mistake to work on (the most frequent one not fixed yet).
+// Home shows the selected providers immediately; optional usage details load separately.
 import { api, USE_MOCK } from "./api.js";
-import { getInterfaceLanguage, getLanguage, getLearner, getLearnerId, isNewProfile, setInterfaceLanguage } from "./app.js";
-import { langName, onUiLanguageChange, t } from "./i18n.js";
+import { getInterfaceLanguage, getLearner, getLearnerId, isNewProfile, setInterfaceLanguage } from "./app.js";
+import { getLocale, onUiLanguageChange, t } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
 let homeRequest = 0;
@@ -16,37 +15,79 @@ function renderGreeting() {
 
 export async function loadHome() {
   const request = ++homeRequest;
-  $("home-cards").inert = true;
-  $("home-cards").setAttribute("aria-busy", "true");
   renderGreeting();
-  const language = getLanguage();
-  const lang = langName(language, { inSentence: true });
-  $("home-talk").textContent = t("home_talk", { lang });
-  $("home-review").textContent = "";
-  $("home-focus").textContent = "";
-  $("home-status").classList.add("hidden");
-  try {
-    const [p, due] = await Promise.all([api.progress(getLearnerId(), language), api.dueCards(getLearnerId())]);
-    if (request !== homeRequest) return;
-    const n = due.due_count;
-    $("home-review").textContent = n ? t(n === 1 ? "home_due_one" : "home_due_other", { n }) : t("home_due_none");
-    const focus = p.top_errors.find((e) => !e.fixed);
-    $("home-focus").textContent = focus ? focus.rule : t("home_focus_none");
-  } catch (e) {
-    if (request !== homeRequest) return;
-    $("home-status").textContent = t("err_prefix") + e.message;
-    $("home-status").classList.remove("hidden");
-  } finally {
-    if (request === homeRequest) {
-      $("home-cards").inert = false;
-      $("home-cards").setAttribute("aria-busy", "false");
+  const chat = api.personalProvider();
+  const voice = api.personalVoice()?.provider || (chat === "openai" ? "openai" : chat === "openrouter" ? "browser" : "auto");
+  $("home-chat-provider").textContent = chat ? chat === "openai" ? "OpenAI" : "OpenRouter" : t("home_no_key");
+  $("home-voice-provider").textContent = voice === "elevenlabs" ? "ElevenLabs" : voice === "openai" ? "OpenAI" : voice === "browser" ? t("voice_browser") : t("home_voice_auto");
+  const link = $("home-chat-link");
+  link.classList.toggle("hidden", !chat);
+  if (chat) {
+    link.href = chat === "openai" ? "https://platform.openai.com/settings/organization/billing/credit-grants" : "https://openrouter.ai/settings/credits";
+    link.textContent = t("home_open_billing");
+  }
+  const voiceLink = $("home-voice-link");
+  voiceLink.classList.toggle("hidden", voice === "browser" || voice === "auto");
+  if (voice !== "browser" && voice !== "auto") {
+    voiceLink.href = voice === "elevenlabs" ? "https://elevenlabs.io/app/home" : "https://platform.openai.com/settings/organization/billing/credit-grants";
+    voiceLink.textContent = t("home_open_billing");
+  }
+  $("home-chat-usage").textContent = chat ? "" : t("home_add_key");
+  $("home-voice-usage").textContent = voice === "browser" ? t("home_browser_free") : "";
+  if (voice === "auto") $("home-voice-usage").textContent = t("home_voice_auto_usage");
+  for (const id of ["home-chat-usage", "home-voice-usage"]) {
+    const element = $(id);
+    if ((id === "home-chat-usage" && chat === "openrouter") || (id === "home-voice-usage" && voice === "elevenlabs")) {
+      element.replaceChildren();
+      const spinner = document.createElement("span");
+      spinner.className = "app-loading-spinner";
+      spinner.setAttribute("aria-hidden", "true");
+      element.append(spinner, t("home_usage_loading"));
     }
   }
+  if (chat === "openai") $("home-chat-usage").textContent = t("home_openai_usage");
+  if (voice === "openai") $("home-voice-usage").textContent = t("home_openai_voice_usage");
+  if (USE_MOCK) {
+    if (chat === "openrouter") $("home-chat-usage").textContent = t("home_usage_unavailable");
+    if (voice === "elevenlabs") $("home-voice-usage").textContent = t("home_usage_unavailable");
+    return;
+  }
+  if (chat !== "openrouter" && voice !== "elevenlabs") return;
+  try {
+    const usage = await api.providerUsage();
+    if (request !== homeRequest) return;
+    if (chat === "openrouter") $("home-chat-usage").textContent = describeOpenRouter(usage.chat);
+    if (voice === "elevenlabs") $("home-voice-usage").textContent = describeElevenLabs(usage.voice);
+  } catch (e) {
+    if (request !== homeRequest) return;
+    if (chat === "openrouter") $("home-chat-usage").textContent = t("home_usage_unavailable");
+    if (voice === "elevenlabs") $("home-voice-usage").textContent = t("home_usage_unavailable");
+  }
+}
+
+function describeOpenRouter(data) {
+  if (data?.status !== "ok") return t("home_usage_unavailable");
+  const currency = (value) => new Intl.NumberFormat(getLocale(), { style: "currency", currency: "USD" }).format(value);
+  if (typeof data.remaining === "number") {
+    const reset = data.reset ? ` ${t("home_reset_interval", { interval: data.reset })}` : "";
+    return t("home_key_remaining", { amount: currency(data.remaining) }) + reset;
+  }
+  if (typeof data.usage === "number") return t("home_key_used", { amount: currency(data.usage) }) + ` ${t("home_no_limit")}`;
+  return t("home_usage_unavailable");
+}
+
+function describeElevenLabs(data) {
+  if (data?.status !== "ok" || typeof data.used !== "number" || typeof data.limit !== "number") return t("home_usage_unavailable");
+  const remaining = Math.max(0, data.limit - data.used);
+  const count = new Intl.NumberFormat(getLocale()).format(remaining);
+  const reset = Number.isFinite(data.resets_at) && data.resets_at > 0
+    ? ` ${t("home_reset_date", { date: new Date(data.resets_at * 1000).toLocaleDateString(getLocale(), { day: "numeric", month: "long", year: "numeric" }) })}` : "";
+  return t("home_characters_remaining", { n: count }) + reset;
 }
 
 onUiLanguageChange(() => {
   $("interface-language").value = getInterfaceLanguage();
-  if (!$("tab-home").classList.contains("hidden") && getLearnerId()) loadHome();
+  if (!$("tab-home").classList.contains("hidden") && $("app-loading").classList.contains("hidden") && getLearnerId()) loadHome();
 });
 
 $("interface-language").addEventListener("change", (event) => setInterfaceLanguage(event.target.value));

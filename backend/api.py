@@ -8,6 +8,9 @@ import threading
 import logging
 import os
 from contextvars import ContextVar
+import asyncio
+
+import httpx
 
 from openai import APIConnectionError, APIStatusError, APITimeoutError
 
@@ -134,6 +137,52 @@ def auth_access():
     return {"approved": premium_access(current_user_id.get()), "admin": is_admin(current_user_id.get())}
 
 
+@api.get("/provider/usage")
+async def provider_usage():
+    """Best-effort usage for keys supplied by this browser tab; never persist credentials."""
+    chat = current_provider.get()
+    voice = current_voice.get()
+    chat_name = chat.name if chat else "none"
+    voice_name = voice.provider if voice else "openai" if chat_name == "openai" else "browser"
+    result = {"chat": {"provider": chat_name, "status": "unavailable"},
+              "voice": {"provider": voice_name, "status": "unavailable"}}
+
+    async def openrouter(client):
+        try:
+            response = await client.get("https://openrouter.ai/api/v1/key",
+                                        headers={"Authorization": f"Bearer {chat.key}"})
+            response.raise_for_status()
+            data = response.json().get("data", {})
+            return {"provider": "openrouter", "status": "ok", "usage": data.get("usage"),
+                    "limit": data.get("limit"), "remaining": data.get("limit_remaining"),
+                    "reset": data.get("limit_reset")}
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return {"provider": "openrouter", "status": "unavailable"}
+
+    async def elevenlabs(client):
+        try:
+            response = await client.get("https://api.elevenlabs.io/v1/user/subscription",
+                                        headers={"xi-api-key": voice.key})
+            response.raise_for_status()
+            data = response.json()
+            return {"provider": "elevenlabs", "status": "ok", "used": data.get("character_count"),
+                    "limit": data.get("character_limit"), "resets_at": data.get("next_character_count_reset_unix")}
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return {"provider": "elevenlabs", "status": "unavailable"}
+
+    async with httpx.AsyncClient(timeout=5) as client:
+        tasks = []
+        if chat_name == "openrouter":
+            tasks.append(("chat", openrouter(client)))
+        if voice_name == "elevenlabs" and voice:
+            tasks.append(("voice", elevenlabs(client)))
+        if tasks:
+            responses = await asyncio.gather(*(task for _, task in tasks))
+            for (slot, _), value in zip(tasks, responses):
+                result[slot] = value
+    return result
+
+
 def _admin_or_403() -> None:
     if not is_admin(current_user_id.get()):
         raise HTTPException(403, "Admin access is required.")
@@ -188,12 +237,17 @@ def create_learner(body: LearnerCreate):
 
 
 @api.get("/learners")
-def list_learners():
+def list_learners(preferred_id: int | None = None):
     """Profiles belonging to the signed-in user, or all profiles in local-only mode."""
     rows = (db.query("SELECT id, name FROM learners WHERE owner_id = ? ORDER BY id", (current_user_id.get(),))
             if config.AUTH_ENABLED else db.query("SELECT id, name FROM learners ORDER BY id"))
-    return {"learners": [{"learner_id": r["id"], "name": r["name"], "languages": db.languages_of(r["id"])}
-                         for r in rows]}
+    learners = [{"learner_id": r["id"], "name": r["name"], "languages": db.languages_of(r["id"])}
+                for r in rows]
+    result = {"learners": learners}
+    if preferred_id is not None:
+        selected = next((r for r in rows if r["id"] == preferred_id), rows[0] if rows else None)
+        result["profile"] = get_learner(selected["id"]) if selected else None
+    return result
 
 
 @api.get("/learner/{learner_id}")
@@ -633,38 +687,38 @@ def progress(learner_id: int, language: str | None = None):
     _learner_or_404(learner_id)
     learner = db.learner_in(learner_id, language)
     lang = learner["target_language"]
-    sessions = db.query_one(
-        "SELECT COUNT(*) AS n FROM sessions WHERE learner_id = ? AND language = ? AND ended_at IS NOT NULL AND discarded = 0",
-        (learner_id, lang))["n"]
-    sessions_in_progress = db.query_one(
-        "SELECT COUNT(*) AS n FROM sessions WHERE learner_id = ? AND language = ? AND ended_at IS NULL",
-        (learner_id, lang))["n"]
-    words = db.query_one(
-        """SELECT COALESCE(SUM(LENGTH(m.text) - LENGTH(REPLACE(m.text, ' ', '')) + 1), 0) AS w
-           FROM messages m JOIN sessions s ON s.id = m.session_id
-           WHERE s.learner_id = ? AND s.language = ? AND s.ended_at IS NOT NULL AND s.discarded = 0 AND m.role = 'user'""",
-        (learner_id, lang))["w"]
-    cards_total = db.query_one(
-        "SELECT COUNT(*) AS n FROM cards WHERE learner_id = ? AND language = ? AND deleted = 0",
-        (learner_id, lang))["n"]
-    cards_due = db.query_one(
-        "SELECT COUNT(*) AS n FROM cards WHERE learner_id = ? AND language = ? AND deleted = 0 AND due <= ?",
-        (learner_id, lang, scheduler.now_iso()))["n"]
-    acc = db.query_one(
-        """SELECT AVG(CASE WHEN r.rating >= 3 THEN 1.0 ELSE 0.0 END) AS a FROM reviews r
-           JOIN cards c ON c.id = r.card_id WHERE c.learner_id = ? AND c.language = ?""", (learner_id, lang))["a"]
+    # One database round trip for the counters (hosted Postgres opens a connection per query).
+    totals = db.query_one(
+        """WITH scope AS (SELECT ? AS learner_id, ? AS language, ? AS now_utc)
+           SELECT
+             (SELECT COUNT(*) FROM sessions s, scope x WHERE s.learner_id = x.learner_id
+                AND s.language = x.language AND s.ended_at IS NOT NULL AND s.discarded = 0) AS sessions,
+             (SELECT COUNT(*) FROM sessions s, scope x WHERE s.learner_id = x.learner_id
+                AND s.language = x.language AND s.ended_at IS NULL AND s.discarded = 0) AS sessions_in_progress,
+             (SELECT COALESCE(SUM(LENGTH(m.text) - LENGTH(REPLACE(m.text, ' ', '')) + 1), 0)
+                FROM messages m JOIN sessions s ON s.id = m.session_id, scope x
+                WHERE s.learner_id = x.learner_id AND s.language = x.language
+                AND s.ended_at IS NOT NULL AND s.discarded = 0 AND m.role = 'user') AS words,
+             (SELECT COUNT(*) FROM cards c, scope x WHERE c.learner_id = x.learner_id
+                AND c.language = x.language AND c.deleted = 0) AS cards_total,
+             (SELECT COUNT(*) FROM cards c, scope x WHERE c.learner_id = x.learner_id
+                AND c.language = x.language AND c.deleted = 0 AND c.due <= x.now_utc) AS cards_due,
+             (SELECT AVG(CASE WHEN r.rating >= 3 THEN 1.0 ELSE 0.0 END)
+                FROM reviews r JOIN cards c ON c.id = r.card_id, scope x
+                WHERE c.learner_id = x.learner_id AND c.language = x.language) AS accuracy""",
+        (learner_id, lang, scheduler.now_iso()))
     by = "concept" if config.MEMORY_MODE == "vector" else "rule"
     top_errors = concepts.top_mistakes(learner_id, lang, limit=5, by=by)
     return {
         "language": lang,
         "languages": db.languages_of(learner_id),
-        "sessions": sessions,
-        "sessions_in_progress": sessions_in_progress,
-        "minutes_spoken": round(words / 100, 1),  # rough estimate for typed or spoken words
+        "sessions": totals["sessions"],
+        "sessions_in_progress": totals["sessions_in_progress"],
+        "minutes_spoken": round(totals["words"] / 100, 1),  # rough estimate for typed or spoken words
         "level": learner["level"],
-        "cards_total": cards_total,
-        "cards_due": cards_due,
-        "review_accuracy": round(acc, 2) if acc is not None else None,
+        "cards_total": totals["cards_total"],
+        "cards_due": totals["cards_due"],
+        "review_accuracy": round(totals["accuracy"], 2) if totals["accuracy"] is not None else None,
         "top_errors": [{"rule": e["rule"], "count": e["count"], "sessions": e["sessions"],
                         "fixed": bool(e["fixed"]), "concept_id": e["concept_id"]} for e in top_errors],
     }

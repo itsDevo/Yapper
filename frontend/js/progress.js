@@ -8,6 +8,7 @@ import { getLocale, langName, onUiLanguageChange, t } from "./i18n.js";
 const $ = (id) => document.getElementById(id);
 let language = null;      // the language shown; starts on the one being practised
 let last = null;          // last progress response, to redraw the stats in another interface language
+let progressRequest = 0;
 
 // The stats are drawn by React (src/enhancements.jsx mountStats, with the count-up animation).
 function renderStats(p) {
@@ -18,16 +19,37 @@ function renderStats(p) {
 
 // Opening the tab shows the language being practised; the chips switch to another one.
 export async function loadProgress(choice = null) {
+  const request = ++progressRequest;
   language = choice || getLanguage();
+  $("progress-loading").classList.remove("hidden");
+  $("progress-content").classList.add("hidden");
+  $("progress-languages").inert = true;
+  $("progress-languages").setAttribute("aria-busy", "true");
+  $("progress-notice").classList.add("hidden");
   let p;
   try {
     p = await api.progress(getLearnerId(), language);
   } catch (err) {
+    if (request !== progressRequest) return;
+    last = null;
     $("progress-notice").textContent = t("err_prefix") + err.message;
     $("progress-notice").classList.remove("hidden");
     $("top-errors").replaceChildren();
     return;
+  } finally {
+    if (request === progressRequest) {
+      $("progress-loading").classList.add("hidden");
+      $("progress-languages").inert = false;
+      $("progress-languages").setAttribute("aria-busy", "false");
+    }
   }
+  if (request !== progressRequest) return;
+  $("progress-content").classList.remove("hidden");
+  last = p;
+  renderProgress(p);
+}
+
+function renderProgress(p) {
   language = p.language;
   $("progress-notice").textContent = p.sessions_in_progress
     ? t("unfinished_sessions", { n: p.sessions_in_progress }) : "";
@@ -37,7 +59,6 @@ export async function loadProgress(choice = null) {
     p.languages.length > 1 ? p.languages.map((l) => ({ value: l, label: langName(l) })) : [],
     language, (v) => { setLanguage(v); loadProgress(v); });     // stays chosen in every section
 
-  last = p;
   renderStats(p);
 
   $("top-errors").innerHTML = "";
@@ -118,5 +139,5 @@ function occurrence(o) {
 }
 
 onUiLanguageChange(() => {
-  if (!$("tab-progress").classList.contains("hidden") && last) loadProgress(language);
+  if (!$("tab-progress").classList.contains("hidden") && last) renderProgress(last);
 });

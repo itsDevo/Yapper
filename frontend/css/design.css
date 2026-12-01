@@ -421,6 +421,16 @@ select[hidden] { display: none !important; }
 .home-card:hover .home-card-arrow { color: var(--accent-2); }
 #home-status { text-align: left; margin-top: 16px; }
 .home-api-settings { position: absolute; top: 4vh; right: 0; z-index: 15; }
+.home-services { margin: 36px 0 52px; border-top: 1px solid var(--line-strong); }
+.home-services > .eyebrow { margin: 23px 0 7px; color: var(--muted); }
+.home-service-row { display: grid; grid-template-columns: minmax(175px, .75fr) minmax(0, 1.4fr) auto; gap: 12px 24px; align-items: center; padding: 21px 5px; border-bottom: 1px solid var(--line); }
+.home-service-row > div:first-child span, .home-service-row > div:first-child strong { display: block; }
+.home-service-row > div:first-child span { color: var(--muted); font-size: 13px; }
+.home-service-row > div:first-child strong { margin-top: 5px; color: var(--ink); font-family: 'Instrument Serif', Georgia, serif; font-size: 30px; font-weight: 400; }
+.home-service-usage { color: var(--ink); font-size: 14px; line-height: 1.5; }
+.home-service-usage .app-loading-spinner { display: inline-block; vertical-align: middle; width: 15px; height: 15px; margin-right: 10px; }
+.home-service-link { color: var(--accent-2); font-size: 13px; text-underline-offset: 3px; }
+.home-service-note { margin: 18px 5px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .home-api-settings > summary { display: grid; place-items: center; width: 36px; height: 36px; margin-left: auto; cursor: pointer; color: var(--muted); border: 1px solid transparent; border-radius: 50%; list-style: none; }
 .home-api-settings > summary::-webkit-details-marker { display: none; }
 .home-api-settings > summary svg { width: 19px; height: 19px; }
@@ -459,6 +469,7 @@ select[hidden] { display: none !important; }
 #top-errors button.mistake:disabled { cursor: default; }
 #top-errors .occurrences { border-top-color: var(--line-strong); }
 @media (max-width: 760px) {
+  .home-service-row { grid-template-columns: 1fr; gap: 8px; }
   .learning-record { grid-template-columns: 1fr; gap: 12px; }
   .home-card { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 18px; min-height: 0; }
   .home-card strong, .home-card-meta { grid-column: 1; }

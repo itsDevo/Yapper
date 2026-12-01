@@ -1,5 +1,7 @@
 """Personal API keys must not leak between requests or replace server credentials."""
 import unittest
+import asyncio
+import httpx
 from unittest.mock import patch
 
 from fastapi import FastAPI
@@ -12,6 +14,32 @@ from tutor import llm
 
 
 class PersonalProviderTests(unittest.TestCase):
+    def test_usage_reads_each_personal_account_without_returning_credentials(self):
+        from api import provider_usage
+
+        def respond(request):
+            if request.url.host == "openrouter.ai":
+                self.assertEqual(request.headers["authorization"], "Bearer private-chat-key")
+                return httpx.Response(200, json={"data": {"usage": 1.5, "limit": 10,
+                                                         "limit_remaining": 8.5, "limit_reset": "monthly"}})
+            self.assertEqual(request.headers["xi-api-key"], "private-voice-key")
+            return httpx.Response(200, json={"character_count": 100, "character_limit": 1000,
+                                             "next_character_count_reset_unix": 1790000000})
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        chat_token = current_provider.set(Provider("openrouter", "private-chat-key"))
+        voice_token = current_voice.set(VoiceProvider("elevenlabs", "private-voice-key", "Voice123"))
+        try:
+            with patch("api.httpx.AsyncClient", return_value=client):
+                result = asyncio.run(provider_usage())
+            self.assertEqual(result["chat"]["remaining"], 8.5)
+            self.assertEqual(result["voice"]["limit"], 1000)
+            self.assertNotIn("private-chat-key", str(result))
+            self.assertNotIn("private-voice-key", str(result))
+        finally:
+            current_voice.reset(voice_token)
+            current_provider.reset(chat_token)
+
     def test_missing_personal_and_server_key_rejected_before_session_write(self):
         import config
         from api import start_session

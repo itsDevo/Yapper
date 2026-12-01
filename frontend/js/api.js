@@ -72,7 +72,8 @@ export const api = {
   clearPersonalVoice: () => sessionStorage.removeItem(VOICE_STORAGE),
   createLearner: (data) => request("POST", "/learner", data),
   getLearner: (id) => request("GET", `/learner/${id}`),
-  listLearners: () => request("GET", "/learners"),
+  listLearners: (preferredId = null) => request("GET", preferredId == null ? "/learners" : `/learners?preferred_id=${encodeURIComponent(preferredId)}`),
+  providerUsage: () => request("GET", "/provider/usage"),
   adminAccounts: (offset = 0) => request("GET", `/admin/accounts?offset=${offset}`),
   adminDecision: (userId, action) => request("POST", `/admin/accounts/${encodeURIComponent(userId)}/decision`, { action }),
   updateLearner: (id, changes) => request("PATCH", `/learner/${id}`, changes),
@@ -171,7 +172,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function mock(method, path, body) {
   await sleep(400);
   if (path === "/learner") return { learner_id: 1 };
-  if (path === "/learners") return { learners: [{ learner_id: 1, name: "Test", languages: ["Italian"] }] };
+  if (path.startsWith("/learners")) return { learners: [{ learner_id: 1, name: "Test", languages: ["Italian"] }],
+    profile: path.includes("preferred_id=") ? { learner_id: 1, name: "Test", target_language: "Italian", explanation_language: "English", goal: "", level: "A2",
+      languages: ["Italian"], supported_languages: ["Italian", "Spanish", "French", "English", "German", "Portuguese"] } : undefined };
   if (method === "PATCH" && path.startsWith("/learner/"))
     return { learner_id: 1, name: "Test", target_language: "Italian", explanation_language: "English",
              goal: "", level: "A2", languages: ["Italian"], supported_languages: ["Italian", "Spanish", "French", "English", "German", "Portuguese"],
