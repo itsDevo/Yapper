@@ -1,4 +1,12 @@
 # Vercel runtime: hosted Postgres/pgvector avoids the large local Chroma package.
-# For full local/offline development use backend/requirements.txt instead.
--r backend/requirements-hosted.txt
-# React UI dependencies are managed separately: cd frontend && npm ci && npm run build
+# Keep these requirements explicit because the Vercel Python parser does not
+# resolve nested -r includes. For local/offline use backend/requirements.txt.
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+openai==3.58.0
+httpx==0.28.1
+python-dotenv==1.2.4
+pydantic==2.14.4
+fsrs==6.3.3
+psycopg2-binary==2.9.11
