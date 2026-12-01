@@ -1,10 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
   "buildCommand": "npm ci --prefix frontend && npm run build --prefix frontend && python scripts/prepare_public.py",
   "outputDirectory": "public",
   "functions": {
     "app.py": {
-      "maxDuration": 60,
+      "maxDuration": 300,
       "includeFiles": "{backend/prompts/**,frontend/index.html,frontend/css/**,frontend/generated/**}",
       "excludeFiles": "{eval/**,report/**,frontend/src/**,frontend/tests/**,backend/tests/**,**/__pycache__/**}"
     }
