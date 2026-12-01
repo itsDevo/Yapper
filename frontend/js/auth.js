@@ -31,6 +31,7 @@ export async function initializeAuth() {
   const signOut = async () => {
     await client.auth.signOut();
     sessionStorage.removeItem("yapper:personal-api");
+    sessionStorage.removeItem("yapper:personal-voice");
     location.reload();
   };
   document.getElementById("auth-signout").classList.remove("hidden");

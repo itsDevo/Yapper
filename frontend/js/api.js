@@ -8,13 +8,20 @@ import { authHeaders, showAccessGate } from "./auth.js";
 // Served by FastAPI -> same origin. Opened from VS Code Live Server (:5500) -> call the backend on :8000.
 const API_BASE = location.port === "5500" ? "http://localhost:8000/api" : "/api";
 const KEY_STORAGE = "yapper:personal-api";
+const VOICE_STORAGE = "yapper:personal-voice";
 function credentialHeaders() {
+  const headers = {};
   try {
     const { provider, key } = JSON.parse(sessionStorage.getItem(KEY_STORAGE) || "null") || {};
     if (["openai", "openrouter"].includes(provider) && key)
-      return { "X-Tutor-Provider": provider, "X-Tutor-Api-Key": key };
+      Object.assign(headers, { "X-Tutor-Provider": provider, "X-Tutor-Api-Key": key });
   } catch { /* ignore an invalid session entry */ }
-  return {};
+  try {
+    const { key, voiceId } = JSON.parse(sessionStorage.getItem(VOICE_STORAGE) || "null") || {};
+    if (key && /^[a-zA-Z0-9_-]{1,128}$/.test(voiceId))
+      Object.assign(headers, { "X-Tutor-Voice-Key": key, "X-Tutor-Voice-Id": voiceId });
+  } catch { /* ignore an invalid voice entry */ }
+  return headers;
 }
 
 async function request(method, path, body, isForm = false) {
@@ -44,6 +51,16 @@ export const api = {
     sessionStorage.setItem(KEY_STORAGE, JSON.stringify({ provider, key }));
   },
   clearPersonalKey: () => sessionStorage.removeItem(KEY_STORAGE),
+  personalVoice: () => {
+    try { return JSON.parse(sessionStorage.getItem(VOICE_STORAGE) || "null")?.voiceId || ""; }
+    catch { return ""; }
+  },
+  setPersonalVoice: (key, voiceId) => {
+    if (!key || key.length > 512 || /[\r\n]/.test(key) || !/^[a-zA-Z0-9_-]{1,128}$/.test(voiceId))
+      throw new Error("Enter a valid ElevenLabs key and voice ID.");
+    sessionStorage.setItem(VOICE_STORAGE, JSON.stringify({ key, voiceId }));
+  },
+  clearPersonalVoice: () => sessionStorage.removeItem(VOICE_STORAGE),
   createLearner: (data) => request("POST", "/learner", data),
   getLearner: (id) => request("GET", `/learner/${id}`),
   listLearners: () => request("GET", "/learners"),

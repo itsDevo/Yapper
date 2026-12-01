@@ -55,6 +55,8 @@ if (USE_MOCK) $("home-api-settings").classList.add("hidden");
 const saved = api.personalProvider();
 if (saved) $("personal-provider").value = saved;
 $("personal-api-status").textContent = saved ? t("api_active", { provider: saved }) : "";
+const savedVoice = api.personalVoice();
+$("personal-voice-status").textContent = savedVoice ? t("voice_active", { voice: savedVoice }) : "";
 $("personal-env-file").addEventListener("change", async () => {
   const file = $("personal-env-file").files[0];
   if (!file) return;
@@ -70,18 +72,50 @@ $("personal-env-file").addEventListener("change", async () => {
   $("personal-provider").value = provider;
   $("personal-api-key").value = key;
   $("personal-api-status").textContent = t("api_file_ready");
+  if (values.ELEVENLABS_API_KEY && values.ELEVENLABS_VOICE_ID) {
+    $("personal-voice-key").value = values.ELEVENLABS_API_KEY;
+    $("personal-voice-id").value = values.ELEVENLABS_VOICE_ID;
+    $("personal-voice-status").textContent = t("voice_file_ready");
+  }
 });
 $("personal-api-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const provider = $("personal-provider").value;
-  api.setPersonalKey(provider, $("personal-api-key").value.trim());
-  $("personal-api-key").value = "";
-  $("personal-api-status").textContent = t("api_active", { provider });
-  window.location.reload();
+  try {
+    const provider = $("personal-provider").value;
+    const key = $("personal-api-key").value.trim();
+    const voiceKey = $("personal-voice-key").value.trim();
+    const voiceId = $("personal-voice-id").value.trim();
+    if (voiceKey || voiceId) api.setPersonalVoice(voiceKey, voiceId);
+    api.setPersonalKey(provider, key);
+    $("personal-api-key").value = "";
+    $("personal-voice-key").value = "";
+    $("personal-api-status").textContent = t("api_active", { provider });
+    window.location.reload();
+  } catch (error) {
+    $("personal-api-status").textContent = error.message;
+  }
 });
 $("personal-api-clear").addEventListener("click", () => {
   api.clearPersonalKey();
   $("personal-api-key").value = "";
   $("personal-api-status").textContent = t("api_cleared");
+  window.location.reload();
+});
+$("personal-voice-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const voiceId = $("personal-voice-id").value.trim();
+  try {
+    api.setPersonalVoice($("personal-voice-key").value.trim(), voiceId);
+    $("personal-voice-key").value = "";
+    $("personal-voice-status").textContent = t("voice_active", { voice: voiceId });
+    window.location.reload();
+  } catch (error) {
+    $("personal-voice-status").textContent = error.message;
+  }
+});
+$("personal-voice-clear").addEventListener("click", () => {
+  api.clearPersonalVoice();
+  $("personal-voice-key").value = "";
+  $("personal-voice-status").textContent = t("voice_cleared");
   window.location.reload();
 });

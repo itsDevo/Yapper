@@ -17,7 +17,7 @@ from fastapi.responses import StreamingResponse
 
 import config
 from auth import AuthMiddleware, current_user_id, is_admin, premium_access
-from request_provider import ProviderMiddleware, current_provider
+from request_provider import ProviderMiddleware, current_provider, current_voice
 from settings_import import MAX_BYTES, install_environment
 from analysis import placement
 from analysis.error_extractor import extract_errors
@@ -201,7 +201,7 @@ def get_learner(learner_id: int):
             "explanation_language": l["explanation_language"], "goal": l["goal"],
             "level": db.get_level(l["id"], l["target_language"]),
             "voice_enabled": (current_provider.get().name == "openai" if current_provider.get() else config.FAKE_LLM or not config.TEXT_ONLY or config.OPENROUTER_VOICE),
-            "tts_enabled": (current_provider.get().name == "openai" if current_provider.get() else not config.FAKE_LLM and config.TTS_PROVIDER != "browser"),
+            "tts_enabled": (bool(current_voice.get()) or (current_provider.get().name == "openai" if current_provider.get() else not config.FAKE_LLM and config.TTS_PROVIDER != "browser")),
             "languages": db.languages_of(l["id"]),
             "supported_languages": list(config.SUPPORTED_LANGUAGES)}
 

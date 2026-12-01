@@ -16,7 +16,7 @@ from pathlib import Path
 from openai import OpenAI
 
 import config
-from request_provider import current_provider
+from request_provider import current_provider, current_voice
 from tutor import fake_llm
 
 _client: OpenAI | None = None
@@ -113,35 +113,18 @@ def transcribe(audio_bytes: bytes, filename: str, language_code: str | None = No
 def synthesize(text: str, instructions: str | None = None) -> bytes:
     """Text to speech. Returns MP3 bytes (empty in offline mode: the frontend then plays nothing)."""
     selected = current_provider.get()
-    if config.FAKE_LLM and not selected:
+    voice = current_voice.get()
+    if config.FAKE_LLM and not selected and not voice:
         _record("tts", "fake", chars=len(text), estimated=True)
         return b""
+    if voice:
+        return _elevenlabs_speech(text, voice.key, voice.voice_id)
     if (selected and selected.name == "openrouter") or (not selected and config.TTS_PROVIDER == "browser"):
         return b""  # real chat, no paid TTS; learner can read the response
     if not selected and config.TTS_PROVIDER == "elevenlabs":
         if not config.ELEVENLABS_API_KEY or not config.ELEVENLABS_VOICE_ID:
             raise RuntimeError("Set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID in backend/.env.")
-        request = Request(
-            f"https://api.elevenlabs.io/v1/text-to-speech/{config.ELEVENLABS_VOICE_ID}?output_format=mp3_44100_128",
-            data=json.dumps({"text": text, "model_id": config.ELEVENLABS_TTS_MODEL}).encode("utf-8"),
-            headers={"xi-api-key": config.ELEVENLABS_API_KEY, "Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            with urlopen(request, timeout=30) as response:
-                audio = response.read()
-        except HTTPError as exc:
-            try:
-                status = json.load(exc).get("detail", {}).get("status")
-            except (ValueError, AttributeError, OSError):
-                status = None
-            if status == "quota_exceeded":
-                raise RuntimeError("ElevenLabs API key has no available credit quota. Edit its credit limit under Developers > API Keys.") from exc
-            raise RuntimeError(f"ElevenLabs speech failed (HTTP {exc.code}); check the key, voice ID and free credits.") from exc
-        except URLError as exc:
-            raise RuntimeError("ElevenLabs speech could not be reached.") from exc
-        _record("tts", config.ELEVENLABS_TTS_MODEL, chars=len(text))
-        return audio
+        return _elevenlabs_speech(text, config.ELEVENLABS_API_KEY, config.ELEVENLABS_VOICE_ID)
     router = not selected and config.TTS_PROVIDER == "openrouter"
     model = config.OPENROUTER_TTS_MODEL if router else config.TTS_MODEL
     _record("tts", model, chars=len(text))
@@ -150,6 +133,31 @@ def synthesize(text: str, instructions: str | None = None) -> bytes:
         kwargs["instructions"] = instructions   # supported by the gpt-4o-mini-tts family
     resp = (chat_client() if router else client()).audio.speech.create(**kwargs)
     return resp.content
+
+
+def _elevenlabs_speech(text: str, api_key: str, voice_id: str) -> bytes:
+    """Use the selected voice key only for this request, without storing it."""
+    request = Request(
+        f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128",
+        data=json.dumps({"text": text, "model_id": config.ELEVENLABS_TTS_MODEL}).encode("utf-8"),
+        headers={"xi-api-key": api_key, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=30) as response:
+            audio = response.read()
+    except HTTPError as exc:
+        try:
+            status = json.load(exc).get("detail", {}).get("status")
+        except (ValueError, AttributeError, OSError):
+            status = None
+        if status == "quota_exceeded":
+            raise RuntimeError("ElevenLabs API key has no available credit quota. Edit its credit limit under Developers > API Keys.") from exc
+        raise RuntimeError(f"ElevenLabs speech failed (HTTP {exc.code}); check the key, voice ID and free credits.") from exc
+    except URLError as exc:
+        raise RuntimeError("ElevenLabs speech could not be reached.") from exc
+    _record("tts", config.ELEVENLABS_TTS_MODEL, chars=len(text))
+    return audio
 
 
 def embed(texts: list[str]) -> list[list[float]]:

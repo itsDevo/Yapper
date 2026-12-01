@@ -164,8 +164,11 @@ from earlier setup. Do not rerun the initial `postgres_schema.sql` to migrate a 
 In Vercel Project Settings → Environment Variables, set `DATABASE_URL` (Supabase
 transaction pooler URI), `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `AUTH_ENABLED=1`,
 `APPROVAL_REQUIRED=1`, and `ADMIN_ENABLED=1`. Set `AI_PROVIDER=openai` for the intended
-OpenAI provider; learners add their own OpenAI API keys in Advanced settings. Do not put
-the database password or provider secrets in frontend variables or Git.
+OpenAI provider; learners add their own OpenAI or OpenRouter API keys in Advanced settings.
+Each learner can also add their own ElevenLabs API key and voice ID for tutor speech.
+These personal keys stay in the browser tab and are sent with that learner's requests;
+they are not stored in Postgres. Do not put database passwords or provider secrets in
+frontend environment variables or Git.
 
 After Vercel gives you a deployment URL, add its exact origin to Supabase Authentication
 → URL Configuration → Redirect URLs. Set Site URL to the production origin when ready.

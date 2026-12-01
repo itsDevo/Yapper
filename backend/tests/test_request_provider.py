@@ -5,8 +5,9 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from fastapi.responses import StreamingResponse
 
-from request_provider import Provider, ProviderMiddleware, current_provider
+from request_provider import Provider, ProviderMiddleware, VoiceProvider, current_provider, current_voice
 from tutor import llm
 
 
@@ -31,15 +32,55 @@ class PersonalProviderTests(unittest.TestCase):
         @app.get("/provider")
         def provider():
             selected = current_provider.get()
-            return {"name": selected.name if selected else None, "key": selected.key if selected else None}
+            voice = current_voice.get()
+            return {"name": selected.name if selected else None, "key": selected.key if selected else None,
+                    "voice_id": voice.voice_id if voice else None}
 
         with TestClient(app) as browser:
             self.assertEqual(browser.get("/provider", headers={"X-Tutor-Provider": "openai", "X-Tutor-Api-Key": "user-a"}).json(),
-                             {"name": "openai", "key": "user-a"})
-            self.assertEqual(browser.get("/provider").json(), {"name": None, "key": None})
-            self.assertEqual(browser.get("/provider", headers={"X-Tutor-Provider": "openrouter", "X-Tutor-Api-Key": "user-b"}).json(),
-                             {"name": "openrouter", "key": "user-b"})
+                             {"name": "openai", "key": "user-a", "voice_id": None})
+            self.assertEqual(browser.get("/provider").json(), {"name": None, "key": None, "voice_id": None})
+            self.assertEqual(browser.get("/provider", headers={"X-Tutor-Provider": "openrouter", "X-Tutor-Api-Key": "user-b",
+                                                             "X-Tutor-Voice-Key": "voice-a", "X-Tutor-Voice-Id": "Voice123"}).json(),
+                             {"name": "openrouter", "key": "user-b", "voice_id": "Voice123"})
+            self.assertEqual(browser.get("/provider").json(), {"name": None, "key": None, "voice_id": None})
             self.assertEqual(browser.get("/provider", headers={"X-Tutor-Api-Key": "orphan"}).status_code, 400)
+            self.assertEqual(browser.get("/provider", headers={"X-Tutor-Voice-Key": "orphan"}).status_code, 400)
+            self.assertEqual(browser.get("/provider", headers={"X-Tutor-Voice-Key": "secret", "X-Tutor-Voice-Id": "../other"}).status_code, 400)
+
+    def test_personal_elevenlabs_uses_its_own_voice_key_with_either_chat_provider(self):
+        import config
+
+        with patch.object(config, "FAKE_LLM", False), patch.object(config, "TTS_PROVIDER", "elevenlabs"), \
+             patch.object(config, "ELEVENLABS_API_KEY", "shared-secret"), \
+             patch.object(llm, "urlopen") as opener, patch.object(llm, "OpenAI", side_effect=AssertionError("OpenAI speech used")):
+            opener.return_value.__enter__.return_value.read.return_value = b"personal-voice-mp3"
+            for name in ("openai", "openrouter"):
+                chat_token = current_provider.set(Provider(name, "chat-secret"))
+                voice_token = current_voice.set(VoiceProvider("personal-voice-secret", "Voice123"))
+                try:
+                    self.assertEqual(llm.synthesize("Ciao!"), b"personal-voice-mp3")
+                    request = opener.call_args.args[0]
+                    self.assertIn("/Voice123?", request.full_url)
+                    self.assertEqual(request.get_header("Xi-api-key"), "personal-voice-secret")
+                finally:
+                    current_voice.reset(voice_token)
+                    current_provider.reset(chat_token)
+
+    def test_voice_credentials_survive_a_streaming_response(self):
+        app = FastAPI()
+        app.add_middleware(ProviderMiddleware)
+
+        @app.get("/stream")
+        async def stream():
+            async def chunks():
+                yield current_voice.get().voice_id
+            return StreamingResponse(chunks())
+
+        with TestClient(app) as browser:
+            reply = browser.get("/stream", headers={"X-Tutor-Voice-Key": "personal", "X-Tutor-Voice-Id": "Voice123"})
+            self.assertEqual(reply.text, "Voice123")
+            self.assertIsNone(current_voice.get())
 
     def test_personal_openai_selects_own_client_and_models(self):
         token = current_provider.set(Provider("openai", "personal-secret"))
