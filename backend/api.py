@@ -232,12 +232,15 @@ def update_learner(learner_id: int, body: LearnerUpdate):
 
 # ---------------- Conversation ----------------
 
-def _require_tutor_key() -> None:
+def _require_tutor_key(for_finish: bool = False) -> None:
     if current_provider.get() or config.FAKE_LLM:
         return
     configured_key = config.OPENROUTER_API_KEY if config.TEXT_ONLY else config.OPENAI_API_KEY
     if not configured_key:
-        raise HTTPException(400, "Your tutor API key is missing. On Home, open the gear in Advanced settings, enter your OpenAI or OpenRouter key, then return to Talk and resume this conversation.")
+        action = "return to Talk and resume this conversation" if for_finish else "start a conversation"
+        raise HTTPException(400, "An OpenAI or OpenRouter API key is needed for conversation text and analysis. "
+                            "On Home, open the gear, then Advanced settings > API settings; select the provider, "
+                            f"paste its API key and click Use this key. Then {action}. The ElevenLabs key is only for voice.")
 
 
 @api.post("/session/start")
@@ -417,7 +420,7 @@ def _finish_session(body: SessionEnd):
 
     transcript = conversation.transcript_text(session["id"])
     if "LEARNER:" in transcript:
-        _require_tutor_key()  # A resumed session may have lost its tab-scoped key.
+        _require_tutor_key(for_finish=True)  # A resumed session may have lost its tab-scoped key.
     if session["scenario"] == placement.SCENARIO:
         _finish_stage.set("placement analysis")
         learner_turns = [m["text"] for m in db.get_messages(session["id"]) if m["role"] == "user"]

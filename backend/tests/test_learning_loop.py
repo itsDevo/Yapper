@@ -342,7 +342,7 @@ class LearningLoopTests(unittest.TestCase):
             complete(api.session_turn(session_id=session_id, text="Ieri ho andato al cinema.", audio=None))
             with patch.object(config, "FAKE_LLM", False), patch.object(config, "OPENAI_API_KEY", ""), \
                  patch.object(config, "TEXT_ONLY", False):
-                with self.assertRaisesRegex(HTTPException, "tutor API key is missing") as error:
+                with self.assertRaisesRegex(HTTPException, "OpenAI or OpenRouter API key is needed") as error:
                     api.end_session(api.SessionEnd(session_id=session_id))
                 self.assertEqual(error.exception.status_code, 400)
             self.assertEqual(db.query_one("SELECT COUNT(*) AS n FROM errors")["n"], 0)

@@ -111,13 +111,13 @@
           <label class="interface-language-label" for="interface-language" data-i18n="interface_language">Interface language</label>
           <select id="interface-language" data-lang-options aria-label="Interface language"></select>
           <h2 id="home-api-title" data-i18n="api_settings">API settings</h2>
-          <p data-i18n="api_personal_hint">Your key stays in this browser tab and is sent only to the selected API provider through this app. Close the tab to clear it.</p>
+          <p data-i18n="api_personal_hint">Use an OpenAI or OpenRouter key for conversation text, error analysis, and cards. This is separate from the ElevenLabs voice key. The key stays in this browser tab.</p>
           <form id="personal-api-form" autocomplete="off">
             <label for="personal-env-file" data-i18n="api_env_file">Or choose a local .env file</label>
             <input id="personal-env-file" type="file" accept=".env,text/plain" aria-label="Choose local .env file">
             <label for="personal-provider" data-i18n="api_provider">Provider</label>
             <select id="personal-provider"><option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option></select>
-            <label for="personal-api-key" data-i18n="api_key">API key</label>
+            <label for="personal-api-key" data-i18n="api_key">OpenAI or OpenRouter API key</label>
             <input id="personal-api-key" type="password" autocomplete="off" placeholder="Paste your API key" required>
             <button class="btn ghost" type="submit" data-i18n="api_save">Use this key</button>
             <button class="btn ghost" type="button" id="personal-api-clear" data-i18n="api_clear">Clear key</button>
@@ -378,6 +378,6 @@
         '<a href="http://localhost:8000">http://localhost:8000</a>.</p></div>';
     }
   </script>
-  <script type="module" src="generated/app.js?v=e43d05d7f296"></script>
+  <script type="module" src="generated/app.js?v=b1ff6d3307d7"></script>
 </body>
 </html>
