@@ -57,7 +57,7 @@ class PersonalProviderTests(unittest.TestCase):
             opener.return_value.__enter__.return_value.read.return_value = b"personal-voice-mp3"
             for name in ("openai", "openrouter"):
                 chat_token = current_provider.set(Provider(name, "chat-secret"))
-                voice_token = current_voice.set(VoiceProvider("personal-voice-secret", "Voice123"))
+                voice_token = current_voice.set(VoiceProvider("elevenlabs", "personal-voice-secret", "Voice123"))
                 try:
                     self.assertEqual(llm.synthesize("Ciao!"), b"personal-voice-mp3")
                     request = opener.call_args.args[0]
@@ -81,6 +81,39 @@ class PersonalProviderTests(unittest.TestCase):
             reply = browser.get("/stream", headers={"X-Tutor-Voice-Key": "personal", "X-Tutor-Voice-Id": "Voice123"})
             self.assertEqual(reply.text, "Voice123")
             self.assertIsNone(current_voice.get())
+
+    def test_explicit_voice_selection_scopes_keys_and_rejects_missing_openai_key(self):
+        app = FastAPI()
+        app.add_middleware(ProviderMiddleware)
+
+        @app.get("/voice")
+        def voice():
+            selected = current_voice.get()
+            return {"provider": selected.provider if selected else None, "key": selected.key if selected else None}
+
+        with TestClient(app) as browser:
+            self.assertEqual(browser.get("/voice", headers={"X-Tutor-Voice-Provider": "browser"}).json(),
+                             {"provider": "browser", "key": ""})
+            self.assertEqual(browser.get("/voice", headers={"X-Tutor-Voice-Provider": "openai", "X-Tutor-Provider": "openai", "X-Tutor-Api-Key": "chat-key"}).json(),
+                             {"provider": "openai", "key": ""})
+            self.assertEqual(browser.get("/voice", headers={"X-Tutor-Voice-Provider": "openai", "X-Tutor-Voice-Key": "voice-key"}).json(),
+                             {"provider": "openai", "key": "voice-key"})
+            self.assertEqual(browser.get("/voice", headers={"X-Tutor-Voice-Provider": "openai", "X-Tutor-Provider": "openrouter", "X-Tutor-Api-Key": "router-key"}).status_code, 400)
+            self.assertEqual(browser.get("/voice").json(), {"provider": None, "key": None})
+
+    def test_openai_voice_uses_personal_key_even_with_openrouter_chat(self):
+        import config
+        with patch.object(config, "FAKE_LLM", False), patch.object(llm, "OpenAI") as factory:
+            factory.return_value.audio.speech.create.return_value.content = b"openai-mp3"
+            chat_token = current_provider.set(Provider("openrouter", "router-key"))
+            voice_token = current_voice.set(VoiceProvider("openai", "separate-openai-key", ""))
+            try:
+                self.assertEqual(llm.synthesize("Ciao!"), b"openai-mp3")
+                self.assertEqual(factory.call_args.kwargs["api_key"], "separate-openai-key")
+                self.assertEqual(factory.return_value.audio.speech.create.call_args.kwargs["model"], config.TTS_MODEL)
+            finally:
+                current_voice.reset(voice_token)
+                current_provider.reset(chat_token)
 
     def test_personal_openai_selects_own_client_and_models(self):
         token = current_provider.set(Provider("openai", "personal-secret"))

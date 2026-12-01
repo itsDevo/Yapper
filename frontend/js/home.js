@@ -56,7 +56,18 @@ const saved = api.personalProvider();
 if (saved) $("personal-provider").value = saved;
 $("personal-api-status").textContent = saved ? t("api_active", { provider: saved }) : "";
 const savedVoice = api.personalVoice();
-$("personal-voice-status").textContent = savedVoice ? t("voice_active", { voice: savedVoice }) : "";
+if (savedVoice) $("personal-voice-provider").value = savedVoice.provider;
+function updateVoiceFields() {
+  const choice = $("personal-voice-provider").value;
+  for (const element of document.querySelectorAll(".voice-key-field")) element.hidden = !["openai", "elevenlabs"].includes(choice);
+  for (const element of document.querySelectorAll(".voice-elevenlabs-field")) element.hidden = choice !== "elevenlabs";
+  $("voice-openai-hint").hidden = choice !== "openai";
+  $("personal-voice-key").required = choice === "elevenlabs" && savedVoice?.provider !== "elevenlabs";
+  $("personal-voice-id").required = choice === "elevenlabs" && !savedVoice?.voiceId;
+}
+$("personal-voice-provider").addEventListener("change", updateVoiceFields);
+updateVoiceFields();
+$("personal-voice-status").textContent = savedVoice ? t("voice_active", { voice: savedVoice.provider === "elevenlabs" ? `ElevenLabs (${savedVoice.voiceId})` : savedVoice.provider === "openai" ? "OpenAI" : "browser" }) : "";
 $("personal-env-file").addEventListener("change", async () => {
   const file = $("personal-env-file").files[0];
   if (!file) return;
@@ -73,6 +84,8 @@ $("personal-env-file").addEventListener("change", async () => {
   $("personal-api-key").value = key;
   $("personal-api-status").textContent = t("api_file_ready");
   if (values.ELEVENLABS_API_KEY && values.ELEVENLABS_VOICE_ID) {
+    $("personal-voice-provider").value = "elevenlabs";
+    updateVoiceFields();
     $("personal-voice-key").value = values.ELEVENLABS_API_KEY;
     $("personal-voice-id").value = values.ELEVENLABS_VOICE_ID;
     $("personal-voice-status").textContent = t("voice_file_ready");
@@ -85,8 +98,8 @@ $("personal-api-form").addEventListener("submit", (event) => {
     const key = $("personal-api-key").value.trim();
     const voiceKey = $("personal-voice-key").value.trim();
     const voiceId = $("personal-voice-id").value.trim();
-    if (voiceKey || voiceId) api.setPersonalVoice(voiceKey, voiceId);
     api.setPersonalKey(provider, key);
+    if (voiceKey || voiceId) api.setPersonalVoice("elevenlabs", voiceKey, voiceId);
     $("personal-api-key").value = "";
     $("personal-voice-key").value = "";
     $("personal-api-status").textContent = t("api_active", { provider });
@@ -103,11 +116,17 @@ $("personal-api-clear").addEventListener("click", () => {
 });
 $("personal-voice-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const voiceId = $("personal-voice-id").value.trim();
+  const choice = $("personal-voice-provider").value;
   try {
-    api.setPersonalVoice($("personal-voice-key").value.trim(), voiceId);
+    if (choice === "auto") api.clearPersonalVoice();
+    else {
+      const saved = api.personalVoice();
+      const key = $("personal-voice-key").value.trim() || (saved?.provider === choice ? saved.key : "");
+      const voiceId = choice === "elevenlabs" ? $("personal-voice-id").value.trim() || (saved?.provider === choice ? saved.voiceId : "") : "";
+      api.setPersonalVoice(choice, key, voiceId);
+    }
     $("personal-voice-key").value = "";
-    $("personal-voice-status").textContent = t("voice_active", { voice: voiceId });
+    $("personal-voice-status").textContent = t("voice_active", { voice: choice });
     window.location.reload();
   } catch (error) {
     $("personal-voice-status").textContent = error.message;

@@ -15,6 +15,7 @@ current_provider: ContextVar[Provider | None] = ContextVar("current_provider", d
 
 @dataclass(frozen=True)
 class VoiceProvider:
+    provider: str
     key: str
     voice_id: str
 
@@ -34,18 +35,27 @@ class ProviderMiddleware:
         key = headers.get(b"x-tutor-api-key", b"").decode("utf-8", errors="ignore")
         voice_key = headers.get(b"x-tutor-voice-key", b"").decode("utf-8", errors="ignore")
         voice_id = headers.get(b"x-tutor-voice-id", b"").decode("ascii", errors="ignore")
+        voice_name = headers.get(b"x-tutor-voice-provider", b"").decode("ascii", errors="ignore")
+        if not voice_name and (voice_key or voice_id):
+            voice_name = "elevenlabs"  # Existing browser sessions remain valid.
         if name or key:
             if name not in ("openai", "openrouter") or not key or len(key) > 512 or "\n" in key or "\r" in key:
                 body = b'{"detail":"Choose a provider and a valid API key in Advanced settings."}'
                 await send({"type": "http.response.start", "status": 400, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
                 return await send({"type": "http.response.body", "body": body})
-        if voice_key or voice_id:
-            if not voice_key or len(voice_key) > 512 or "\n" in voice_key or "\r" in voice_key or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", voice_id):
-                body = b'{"detail":"Enter a valid ElevenLabs key and voice ID in Advanced settings."}'
-                await send({"type": "http.response.start", "status": 400, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
-                return await send({"type": "http.response.body", "body": body})
+        voice_valid = voice_name in ("", "browser", "openai", "elevenlabs") and len(voice_key) <= 512 and "\n" not in voice_key and "\r" not in voice_key
+        if voice_name == "elevenlabs":
+            voice_valid = voice_valid and bool(voice_key) and bool(re.fullmatch(r"[A-Za-z0-9_-]{1,128}", voice_id))
+        elif voice_name == "openai":
+            voice_valid = voice_valid and not voice_id and bool(voice_key or name == "openai")
+        else:
+            voice_valid = voice_valid and not voice_key and not voice_id
+        if not voice_valid:
+            body = b'{"detail":"Choose a voice provider and valid credentials in Advanced settings. OpenAI voice needs an OpenAI key."}'
+            await send({"type": "http.response.start", "status": 400, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+            return await send({"type": "http.response.body", "body": body})
         token = current_provider.set(Provider(name, key) if name else None)
-        voice_token = current_voice.set(VoiceProvider(voice_key, voice_id) if voice_key else None)
+        voice_token = current_voice.set(VoiceProvider(voice_name, voice_key, voice_id) if voice_name else None)
         try:
             await self.app(scope, receive, send)
         finally:

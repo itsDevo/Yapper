@@ -7,7 +7,7 @@
   <title>Yapper</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.35' cy='.35'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.4' stop-color='%233ee08f'/%3E%3Cstop offset='1' stop-color='%23063'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='14' fill='url(%23g)'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="generated/app.css?v=2ad9bdc98399">
+  <link rel="stylesheet" href="generated/app.css?v=eff36bc2c998">
 </head>
 <body>
   <div id="scanner-background" aria-hidden="true"></div>
@@ -123,16 +123,24 @@
             <button class="btn ghost" type="button" id="personal-api-clear" data-i18n="api_clear">Clear key</button>
           </form>
           <p id="personal-api-status" role="status" aria-live="polite"></p>
-            <h2 data-i18n="voice_settings">ElevenLabs voice</h2>
-            <p data-i18n="voice_personal_hint">Use your own ElevenLabs key for a more natural tutor voice. Your key stays in this browser tab.</p>
+            <h2 data-i18n="voice_settings">Tutor voice</h2>
+            <p data-i18n="voice_personal_hint">Choose how the tutor speaks. Voice API keys stay in this browser tab.</p>
             <form id="personal-voice-form" autocomplete="off">
-              <label for="personal-voice-key" data-i18n="voice_key">ElevenLabs API key</label>
-              <input id="personal-voice-key" type="password" autocomplete="off" placeholder="Paste your ElevenLabs key" required>
-              <label for="personal-voice-id" data-i18n="voice_id">Voice ID</label>
-              <input id="personal-voice-id" type="text" autocomplete="off" placeholder="Voice ID from My Voices" required>
-              <a href="https://elevenlabs.io/docs/help-center/technical/how-do-i-find-the-voice-id-of-my-voices-via-the-website-and-api" target="_blank" rel="noopener noreferrer" data-i18n="voice_find_id">Where to find a voice ID</a>
+              <label for="personal-voice-provider" data-i18n="voice_provider">Voice provider</label>
+              <select id="personal-voice-provider">
+                <option value="auto" data-i18n="voice_auto">Automatic (OpenAI key or browser)</option>
+                <option value="openai" data-i18n="voice_openai">OpenAI voice</option>
+                <option value="elevenlabs" data-i18n="voice_elevenlabs">ElevenLabs voice</option>
+                <option value="browser" data-i18n="voice_browser">Browser voice (free)</option>
+              </select>
+              <label for="personal-voice-key" class="voice-key-field" data-i18n="voice_key">Voice API key</label>
+              <input id="personal-voice-key" class="voice-key-field" type="password" autocomplete="off" placeholder="Voice provider API key">
+              <p id="voice-openai-hint" data-i18n="voice_openai_hint">Leave blank to use your OpenAI tutor key. If you use OpenRouter for tutoring, enter a separate OpenAI key.</p>
+              <label for="personal-voice-id" class="voice-elevenlabs-field" data-i18n="voice_id">Voice ID</label>
+              <input id="personal-voice-id" class="voice-elevenlabs-field" type="text" autocomplete="off" placeholder="Voice ID from My Voices">
+              <a class="voice-elevenlabs-field" href="https://elevenlabs.io/docs/help-center/technical/how-do-i-find-the-voice-id-of-my-voices-via-the-website-and-api" target="_blank" rel="noopener noreferrer" data-i18n="voice_find_id">Where to find a voice ID</a>
               <button class="btn ghost" type="submit" data-i18n="voice_save">Use this voice</button>
-              <button class="btn ghost" type="button" id="personal-voice-clear" data-i18n="voice_clear">Clear voice key</button>
+              <button class="btn ghost" type="button" id="personal-voice-clear" data-i18n="voice_clear">Reset voice choice</button>
             </form>
             <p id="personal-voice-status" role="status" aria-live="polite"></p>
           </div>
@@ -370,6 +378,6 @@
         '<a href="http://localhost:8000">http://localhost:8000</a>.</p></div>';
     }
   </script>
-  <script type="module" src="generated/app.js?v=4a86154bb972"></script>
+  <script type="module" src="generated/app.js?v=e43d05d7f296"></script>
 </body>
 </html>

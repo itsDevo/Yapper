@@ -433,7 +433,8 @@ select[hidden] { display: none !important; }
 .home-api-settings p { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .home-api-settings form { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 15px; }
 .home-api-settings #personal-voice-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
-#personal-voice-form label, #personal-voice-form input, #personal-voice-form a { grid-column: 1 / -1; width: 100%; margin: 0; }
+#personal-voice-form label, #personal-voice-form input, #personal-voice-form select, #personal-voice-form a, #personal-voice-form p { grid-column: 1 / -1; width: 100%; margin: 0; }
+#personal-voice-form [hidden] { display: none !important; }
 #personal-voice-form a { color: var(--accent); font-size: 13px; }
 #personal-voice-form button { min-width: 0; white-space: normal; }
 .home-api-settings input[type="file"] { max-width: min(100%, 350px); padding: 10px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--ink); }

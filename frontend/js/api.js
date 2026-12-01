@@ -17,9 +17,13 @@ function credentialHeaders() {
       Object.assign(headers, { "X-Tutor-Provider": provider, "X-Tutor-Api-Key": key });
   } catch { /* ignore an invalid session entry */ }
   try {
-    const { key, voiceId } = JSON.parse(sessionStorage.getItem(VOICE_STORAGE) || "null") || {};
-    if (key && /^[a-zA-Z0-9_-]{1,128}$/.test(voiceId))
-      Object.assign(headers, { "X-Tutor-Voice-Key": key, "X-Tutor-Voice-Id": voiceId });
+    const { provider, key, voiceId } = JSON.parse(sessionStorage.getItem(VOICE_STORAGE) || "null") || {};
+    const choice = provider || (key && voiceId ? "elevenlabs" : "");
+    if (["browser", "openai", "elevenlabs"].includes(choice)) {
+      headers["X-Tutor-Voice-Provider"] = choice;
+      if (key) headers["X-Tutor-Voice-Key"] = key;
+      if (choice === "elevenlabs" && voiceId) headers["X-Tutor-Voice-Id"] = voiceId;
+    }
   } catch { /* ignore an invalid voice entry */ }
   return headers;
 }
@@ -52,13 +56,18 @@ export const api = {
   },
   clearPersonalKey: () => sessionStorage.removeItem(KEY_STORAGE),
   personalVoice: () => {
-    try { return JSON.parse(sessionStorage.getItem(VOICE_STORAGE) || "null")?.voiceId || ""; }
-    catch { return ""; }
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(VOICE_STORAGE) || "null");
+      return saved ? { ...saved, provider: saved.provider || "elevenlabs" } : null;
+    } catch { return null; }
   },
-  setPersonalVoice: (key, voiceId) => {
-    if (!key || key.length > 512 || /[\r\n]/.test(key) || !/^[a-zA-Z0-9_-]{1,128}$/.test(voiceId))
-      throw new Error("Enter a valid ElevenLabs key and voice ID.");
-    sessionStorage.setItem(VOICE_STORAGE, JSON.stringify({ key, voiceId }));
+  setPersonalVoice: (provider, key = "", voiceId = "") => {
+    if (!["browser", "openai", "elevenlabs"].includes(provider) || key.length > 512 || /[\r\n]/.test(key) ||
+        (provider === "elevenlabs" && (!key || !/^[a-zA-Z0-9_-]{1,128}$/.test(voiceId))) ||
+        (provider !== "elevenlabs" && voiceId) || (provider === "browser" && key) ||
+        (provider === "openai" && !key && api.personalProvider() !== "openai"))
+      throw new Error("Select a voice provider and add its required API key and voice ID.");
+    sessionStorage.setItem(VOICE_STORAGE, JSON.stringify({ provider, key, voiceId }));
   },
   clearPersonalVoice: () => sessionStorage.removeItem(VOICE_STORAGE),
   createLearner: (data) => request("POST", "/learner", data),

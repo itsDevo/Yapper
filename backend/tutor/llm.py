@@ -118,7 +118,16 @@ def synthesize(text: str, instructions: str | None = None) -> bytes:
         _record("tts", "fake", chars=len(text), estimated=True)
         return b""
     if voice:
-        return _elevenlabs_speech(text, voice.key, voice.voice_id)
+        if voice.provider == "browser":
+            return b""
+        if voice.provider == "elevenlabs":
+            return _elevenlabs_speech(text, voice.key, voice.voice_id)
+        model = config.TTS_MODEL
+        _record("tts", model, chars=len(text))
+        kwargs = {"model": model, "voice": config.TTS_VOICE, "input": text, "response_format": "mp3"}
+        if instructions and model.startswith("gpt-4o-mini-tts"):
+            kwargs["instructions"] = instructions
+        return OpenAI(api_key=voice.key or selected.key).audio.speech.create(**kwargs).content
     if (selected and selected.name == "openrouter") or (not selected and config.TTS_PROVIDER == "browser"):
         return b""  # real chat, no paid TTS; learner can read the response
     if not selected and config.TTS_PROVIDER == "elevenlabs":
