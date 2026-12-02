@@ -20,18 +20,48 @@ class PersonalProviderTests(IsolatedTest):
         app = FastAPI()
         app.add_middleware(ProviderMiddleware)
 
-        @app.get("/provider")
+        @app.get("/api/provider")
         def provider():
             selected = current_provider.get()
             return {"name": selected.name if selected else None, "key": selected.key if selected else None}
 
         with patch.object(config, "OPENAI_API_KEY", "team-openai"), patch.object(config, "OPENROUTER_API_KEY", "team-router"), TestClient(app) as browser:
-            self.assertEqual(browser.get("/provider", headers={"X-Tutor-Provider": "openai"}).json(),
+            self.assertEqual(browser.get("/api/provider", headers={"X-Tutor-Provider": "openai"}).json(),
                              {"name": "openai", "key": "team-openai"})
-            self.assertEqual(browser.get("/provider", headers={"X-Tutor-Provider": "openrouter"}).json(),
+            self.assertEqual(browser.get("/api/provider", headers={"X-Tutor-Provider": "openrouter"}).json(),
                              {"name": "openrouter", "key": "team-router"})
-            self.assertEqual(browser.get("/provider", headers={"X-Tutor-Api-Key": "user-a"}).status_code, 400)
-            self.assertEqual(browser.get("/provider", headers={"X-Tutor-Provider": "unknown"}).status_code, 400)
+            self.assertEqual(browser.get("/api/provider", headers={"X-Tutor-Api-Key": "user-a"}).status_code, 400)
+            self.assertEqual(browser.get("/api/provider", headers={"X-Tutor-Provider": "unknown"}).status_code, 400)
+
+    def test_public_pages_survive_missing_preferred_key(self):
+        import config
+        app = FastAPI()
+        app.add_middleware(ProviderMiddleware)
+
+        @app.get("/")
+        def home():
+            return {"ready": True}
+
+        @app.get("/api/auth/config")
+        def auth_config():
+            return {"ready": True}
+
+        @app.get("/api/provider/usage")
+        def usage():
+            return {"ready": True}
+
+        @app.get("/api/choice")
+        def choice():
+            selected = current_provider.get()
+            return {"name": selected.name if selected else None}
+
+        with patch.object(config, "FAKE_LLM", False), patch.object(config, "AI_PROVIDER", "openai"), \
+             patch.object(config, "OPENAI_API_KEY", ""), patch.object(config, "OPENROUTER_API_KEY", "router-key"), \
+             TestClient(app) as browser:
+            for path in ("/", "/api/auth/config", "/api/provider/usage"):
+                self.assertEqual(browser.get(path, headers={"X-Tutor-Provider": "openai"}).status_code, 200)
+            self.assertEqual(browser.get("/api/choice").json(), {"name": "openrouter"})
+            self.assertEqual(browser.get("/api/choice", headers={"X-Tutor-Provider": "openai"}).status_code, 400)
 
     def test_personal_openai_selects_own_client_and_models(self):
         token = current_provider.set(Provider("openai", "personal-secret"))

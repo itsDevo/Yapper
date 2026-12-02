@@ -29,12 +29,21 @@ class ProviderMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
+        # Sign-in and static assets must load even if a remembered provider is
+        # unavailable. The usage page can then show which choices are enabled.
+        path = scope.get("path", "")
+        if not path.startswith("/api/") or path in ("/api/auth/config", "/api/auth/access", "/api/provider/usage"):
+            return await self.app(scope, receive, send)
         headers = dict(scope.get("headers", []))
         name = headers.get(b"x-tutor-provider", b"").decode("ascii", errors="ignore")
         voice_name = headers.get(b"x-tutor-voice-provider", b"").decode("ascii", errors="ignore")
         import config
         if not name and not config.FAKE_LLM:
-            name = config.AI_PROVIDER or ("openai" if config.OPENAI_API_KEY else "openrouter" if config.OPENROUTER_API_KEY else "")
+            preferred = config.AI_PROVIDER
+            name = (preferred if (preferred == "openai" and config.OPENAI_API_KEY or
+                                  preferred == "openrouter" and config.OPENROUTER_API_KEY)
+                    else "openai" if config.OPENAI_API_KEY
+                    else "openrouter" if config.OPENROUTER_API_KEY else "")
         if not voice_name and not config.FAKE_LLM:
             voice_name = ("elevenlabs" if config.ELEVENLABS_API_KEY and config.ELEVENLABS_VOICE_ID else
                           "openai" if config.OPENAI_API_KEY else "browser")
