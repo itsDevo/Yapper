@@ -671,6 +671,15 @@ const SERVER_PROVIDER_STRINGS = {
   Spanish: { server_keys_hint: "Las claves están en el servidor del equipo. Elige un proveedor.", server_voice_hint: "Elige un servicio de voz configurado.", home_allowance: "{remaining} de {max} unidades Yapper disponibles hoy. Se renueva a las {resets}.", home_shared_allowance: "La voz usa tu cuota diaria Yapper. El saldo compartido es privado.", api_settings: "Proveedor de conversación" },
 };
 for (const [language, strings] of Object.entries(SERVER_PROVIDER_STRINGS)) Object.assign(PLACEMENT[language], strings);
+const SETTINGS_DIALOG_STRINGS = {
+  English: { settings_close: "Close settings", provider_not_configured: "{provider} is not available in this deployment. Check its Production key in Vercel and redeploy." },
+  Italian: { settings_close: "Chiudi impostazioni", provider_not_configured: "{provider} non è disponibile in questa versione. Controlla la chiave Production su Vercel e ridistribuisci." },
+  Spanish: { settings_close: "Cerrar ajustes", provider_not_configured: "{provider} no está disponible en este despliegue. Comprueba su clave de Production en Vercel y vuelve a desplegar." },
+  French: { settings_close: "Fermer les paramètres", provider_not_configured: "{provider} n'est pas disponible ici. Vérifiez sa clé Production dans Vercel et redéployez." },
+  German: { settings_close: "Einstellungen schließen", provider_not_configured: "{provider} ist in dieser Bereitstellung nicht verfügbar. Prüfen Sie den Production-Schlüssel in Vercel und stellen Sie erneut bereit." },
+  Portuguese: { settings_close: "Fechar configurações", provider_not_configured: "{provider} não está disponível nesta implantação. Verifique a chave de Production no Vercel e implante novamente." },
+};
+for (const [language, strings] of Object.entries(SETTINGS_DIALOG_STRINGS)) Object.assign(PLACEMENT[language], strings);
 
 export const getUiLanguage = () => ui;
 export const getLocale = () => CODES[ui];

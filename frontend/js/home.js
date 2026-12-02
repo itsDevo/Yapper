@@ -22,8 +22,10 @@ function display() {
   }
   $("personal-provider").value = chat;
   $("personal-voice-provider").value = api.personalVoice()?.provider || "auto";
-  for (const option of $("personal-provider").options) option.disabled = !!available && !available.chat[option.value];
-  for (const option of $("personal-voice-provider").options) option.disabled = !!available && option.value !== "auto" && !available.voice[option.value];
+  // Keep all provider choices selectable. Availability is checked on Apply,
+  // and a new deployment may have enabled a provider since this page loaded.
+  for (const option of $("personal-provider").options) option.disabled = false;
+  for (const option of $("personal-voice-provider").options) option.disabled = false;
 }
 
 export async function loadHome() {
@@ -36,17 +38,24 @@ export async function loadHome() {
 const settings = $("home-api-settings");
 settings.addEventListener("click", e => { if (e.target === settings) settings.open = false; });
 document.addEventListener("keydown", e => { if (e.key === "Escape") settings.open = false; });
+$("settings-close").addEventListener("click", () => { settings.open = false; settings.querySelector("summary").focus(); });
 $("interface-language").addEventListener("change", e => setInterfaceLanguage(e.target.value));
-$("settings-apply").addEventListener("click", () => {
+$("settings-apply").addEventListener("click", async () => {
   const chat = $("personal-provider").value;
   const voice = $("personal-voice-provider").value;
-  if (available && (!available.chat[chat] || (voice !== "auto" && !available.voice[voice]))) {
-    $("personal-api-status").textContent = t("home_unverified"); return;
+  try { available = await api.providerUsage(); } catch { available = null; }
+  if (available?.chat?.[chat] === false) {
+    $("personal-api-status").textContent = t("provider_not_configured", { provider: chat === "openai" ? "OpenAI" : "OpenRouter" }); return;
+  }
+  if (voice !== "auto" && available?.voice?.[voice] === false) {
+    $("personal-voice-status").textContent = t("provider_not_configured", { provider: voice === "elevenlabs" ? "ElevenLabs" : "OpenAI" }); return;
   }
   api.setPersonalKey(chat);
   if (voice === "auto") api.clearPersonalVoice(); else api.setPersonalVoice(voice);
   location.reload();
 });
+$("personal-provider").addEventListener("change", () => { $("personal-api-status").textContent = ""; });
+$("personal-voice-provider").addEventListener("change", () => { $("personal-voice-status").textContent = ""; });
 $("personal-api-form").addEventListener("submit", e => { e.preventDefault(); $("settings-apply").click(); });
 $("personal-voice-form").addEventListener("submit", e => { e.preventDefault(); $("settings-apply").click(); });
 onUiLanguageChange(() => {

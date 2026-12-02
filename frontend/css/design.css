@@ -472,6 +472,20 @@ select[hidden] { display: none !important; }
 .home-api-settings input[type="file"] { max-width: min(100%, 350px); padding: 10px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--ink); }
 .home-api-settings input::file-selector-button { background: #24484a; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 4px; padding: 8px; margin-right: 10px; cursor: pointer; }
 #personal-api-status { min-height: 20px; }
+/* Settings dialog follows the same ink and lilac palette as the main UI. */
+.home-api-settings[open] > summary { visibility: hidden; }
+.home-api-settings-body {
+  background: var(--bg-2); border-color: var(--line-strong); color: var(--ink);
+  color-scheme: dark; scrollbar-color: var(--accent) var(--bg-2); scrollbar-width: thin;
+}
+.home-api-settings-body::-webkit-scrollbar { width: 9px; }
+.home-api-settings-body::-webkit-scrollbar-track { background: var(--bg-2); }
+.home-api-settings-body::-webkit-scrollbar-thumb { background: var(--accent); border: 2px solid var(--bg-2); border-radius: 9px; }
+.home-api-settings-body select { background: var(--bg); color: var(--ink); border-color: var(--line-strong); accent-color: var(--accent); }
+.settings-dialog-header { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; gap: 8px; margin-bottom: 24px; }
+.home-api-settings .settings-dialog-header h2 { grid-column: 2; padding: 0; margin: 0; border: 0; font-size: 24px; }
+.settings-close { grid-column: 3; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--bg); color: var(--ink); font-size: 26px; line-height: 1; cursor: pointer; }
+.settings-close:hover, .settings-close:focus-visible { border-color: var(--accent); color: var(--accent-2); }
 .stats { display: block; margin: 28px 0 48px; }
 .learning-record { display: grid; grid-template-columns: minmax(160px, 1fr) 2fr; gap: clamp(20px, 5vw, 60px); padding: 24px 0; border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); }
 .learning-record-level { display: flex; flex-direction: column; align-items: flex-start; }
