@@ -7,8 +7,8 @@ let available = null;
 
 function display() {
   $("home-title").textContent = t(isNewProfile() ? "home_welcome" : "home_welcome_back", { name: getLearner()?.name || "" });
-  const chat = api.personalProvider() || (available?.chat.openai ? "openai" : "openrouter");
-  const voice = api.personalVoice()?.provider || (available?.voice.elevenlabs ? "elevenlabs" : available?.voice.openai ? "openai" : "browser");
+  const chat = api.personalProvider() || available?.default_chat || (available?.chat.openai ? "openai" : "openrouter");
+  const voice = api.personalVoice()?.provider || available?.default_voice || (available?.voice.elevenlabs ? "elevenlabs" : available?.voice.openai ? "openai" : "browser");
   $("home-chat-provider").textContent = chat === "openai" ? "OpenAI" : "OpenRouter";
   $("home-voice-provider").textContent = voice === "elevenlabs" ? "ElevenLabs" : voice === "openai" ? "OpenAI" : t("voice_browser");
   for (const [slot, name] of [["chat", chat], ["voice", voice]]) {
@@ -16,9 +16,13 @@ function display() {
     const status = $(`home-${slot}-status`);
     status.textContent = available ? t(connected ? "home_connected" : "home_disconnected") : t("home_usage_loading");
     status.classList.toggle("is-offline", !!available && !connected);
-    $(`home-${slot}-usage`).textContent = slot === "chat"
-      ? available ? t("home_allowance", available.allowance) : t("home_usage_loading")
-      : name === "browser" ? t("home_browser_free") : available ? t("home_shared_allowance") : t("home_usage_loading");
+    const provider = slot === "chat" ? (name === "openai" ? "OpenAI" : "OpenRouter")
+      : (name === "elevenlabs" ? "ElevenLabs" : name === "openai" ? "OpenAI" : t("voice_browser"));
+    $(`home-${slot}-usage`).textContent = !available ? t("home_usage_loading")
+      : !connected ? t("provider_not_configured", { provider })
+      : slot === "chat" ? t("home_provider_allowance", { provider, ...available.allowance })
+      : name === "browser" ? t("home_browser_free")
+      : t("home_voice_allowance", { provider, ...available.allowance });
   }
   $("personal-provider").value = chat;
   $("personal-voice-provider").value = api.personalVoice()?.provider || "auto";
@@ -41,18 +45,29 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") settings.ope
 $("settings-close").addEventListener("click", () => { settings.open = false; settings.querySelector("summary").focus(); });
 $("interface-language").addEventListener("change", e => setInterfaceLanguage(e.target.value));
 $("settings-apply").addEventListener("click", async () => {
+  const apply = $("settings-apply");
+  if (apply.disabled) return;
+  apply.disabled = true;
+  apply.setAttribute("aria-busy", "true");
   const chat = $("personal-provider").value;
   const voice = $("personal-voice-provider").value;
-  try { available = await api.providerUsage(); } catch { available = null; }
-  if (available?.chat?.[chat] === false) {
-    $("personal-api-status").textContent = t("provider_not_configured", { provider: chat === "openai" ? "OpenAI" : "OpenRouter" }); return;
+  try {
+    available = await api.providerUsage();
+    if (!available.chat[chat]) {
+      $("personal-api-status").textContent = t("provider_not_configured", { provider: chat === "openai" ? "OpenAI" : "OpenRouter" }); return;
+    }
+    if (voice !== "auto" && !available.voice[voice]) {
+      $("personal-voice-status").textContent = t("provider_not_configured", { provider: voice === "elevenlabs" ? "ElevenLabs" : "OpenAI" }); return;
+    }
+    api.setPersonalKey(chat);
+    if (voice === "auto") api.clearPersonalVoice(); else api.setPersonalVoice(voice);
+    location.reload();
+  } catch (error) {
+    $("personal-api-status").textContent = error.message || t("home_unverified");
+  } finally {
+    apply.disabled = false;
+    apply.removeAttribute("aria-busy");
   }
-  if (voice !== "auto" && available?.voice?.[voice] === false) {
-    $("personal-voice-status").textContent = t("provider_not_configured", { provider: voice === "elevenlabs" ? "ElevenLabs" : "OpenAI" }); return;
-  }
-  api.setPersonalKey(chat);
-  if (voice === "auto") api.clearPersonalVoice(); else api.setPersonalVoice(voice);
-  location.reload();
 });
 $("personal-provider").addEventListener("change", () => { $("personal-api-status").textContent = ""; });
 $("personal-voice-provider").addEventListener("change", () => { $("personal-voice-status").textContent = ""; });

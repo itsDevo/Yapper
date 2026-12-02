@@ -32,8 +32,9 @@ function renderLiveTitle() {
     tag.textContent = placementAnswers >= PLACEMENT_QUESTIONS ? t("placement_ready")
       : t("placement_step", { n: placementAnswers + 1, total: PLACEMENT_QUESTIONS });
   } else {
-    tag.textContent = t("speak_lang", { lang: langName(tag.dataset.lang, { inSentence: true }) });
+    tag.textContent = "";
   }
+  tag.classList.toggle("hidden", scenario !== "placement conversation");
 }
 const PLACEMENT_QUESTIONS = 4;   // backend/analysis/placement.py MIN_PLACEMENT_TURNS
 
@@ -92,7 +93,7 @@ function setOrb(state) {
   $("orb-state").dataset.state = state;
   window.dispatchEvent(new CustomEvent("tutor:voice-state", { detail: state }));
   $("text-input").disabled = state === "thinking" || state === "listening";
-  document.querySelector("#text-form button").disabled = state === "thinking" || state === "listening";
+  document.querySelector('#text-form button[type="submit"]').disabled = state === "thinking" || state === "listening";
 }
 
 function addMessage(role, text) {
@@ -190,6 +191,10 @@ async function startSession() {
   $("start-session").disabled = true;
   $("start-placement").disabled = true;
   $("start-session").textContent = t("starting");
+  const startedAt = performance.now();
+  const waiting = setInterval(() => {
+    $("setup-status").textContent = `${t("starting")} · ${Math.floor((performance.now() - startedAt) / 1000)} s`;
+  }, 1000);
   unlockAudio();
   try {
     const res = await api.startSession(getLearnerId(), scenario, language);
@@ -215,6 +220,8 @@ async function startSession() {
     $("setup-status").textContent = t("err_prefix") + e.message;
     notify(t("t_start_fail"), e.message, "failed");
   } finally {
+    clearInterval(waiting);
+    if (sessionId) $("setup-status").textContent = "";
     $("start-session").disabled = false;
     $("start-placement").disabled = false;
     $("start-session").textContent = t("start_session");
@@ -227,11 +234,18 @@ async function sendTurn(payload) {
   interrupted = false;
   let playedAudioChunk = false;
   setOrb("thinking");
-  setStatus("");
+  const startedAt = performance.now();
+  let awaitingReply = true;
+  const waiting = setInterval(() => {
+    if (awaitingReply) setStatus(`${t("vs_thinking")} · ${Math.floor((performance.now() - startedAt) / 1000)} s`, "running");
+  }, 1000);
+  setStatus(t("vs_thinking"), "running");
   if (payload.text) caption("caption-user", payload.text);
   try {
     await api.sendTurnStream(sessionId, payload, async (event) => {
       if (event.type === "reply") {
+        awaitingReply = false;
+        setStatus("");
         addMessage("user", event.user_text);
         addMessage("tutor", event.tutor_text);
         placementAnswers += 1;
@@ -267,6 +281,7 @@ async function sendTurn(payload) {
     setStatus(message, "failed");
     notify(t("t_send_fail"), message, "failed");
   } finally {
+    clearInterval(waiting);
     busy = false;
   }
 }
@@ -461,7 +476,7 @@ export function initTalk() {
   $("new-session").onclick = () => { renderLanguagePicker(); showView("talk-setup"); };
   $("resume-button").onclick = resumeConversation;
   $("discard-button").onclick = discardPending;
-  $("toggle-transcript").onclick = () => toggleTranscript();
+  window.addEventListener("tutor:toggle-transcript", () => toggleTranscript());
   $("close-transcript").onclick = () => toggleTranscript(false);
 
   $("text-form").addEventListener("submit", async (e) => {

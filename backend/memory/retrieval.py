@@ -42,6 +42,8 @@ def search(learner_id: int, query: str, k: int = config.MEMORY_TOP_K, kind: str 
            min_similarity: float = config.MEMORY_MIN_SIMILARITY, vector: list[float] | None = None,
            language: str | None = None) -> list[dict]:
     """Past memories most similar to `query`, most similar first (optionally in one language only)."""
+    if not store.has_hosted_entries(COLLECTION, learner_id, language, kind):
+        return []
     where = _where(learner_id, language, kind)
     vector = vector or llm.embed([query])[0]
     hits = store.search(COLLECTION, vector, where=where, k=k)

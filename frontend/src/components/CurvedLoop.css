@@ -8,7 +8,7 @@
 
 .curved-loop-svg {
   width: 100%;
-  aspect-ratio: 100 / 12;
+  aspect-ratio: 6 / 1;
   overflow: visible;
   display: block;
   fill: currentColor;

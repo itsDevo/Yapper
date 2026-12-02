@@ -62,10 +62,15 @@ export async function initializeAuth() {
   const status = document.getElementById("auth-status");
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    status.textContent = "";
+    if (form.dataset.submitting) return;
     const email = form.elements.email.value.trim();
     const password = form.elements.password.value;
     const signingUp = event.submitter?.value === "signup";
+    form.dataset.submitting = "true";
+    form.setAttribute("aria-busy", "true");
+    const buttons = [...form.querySelectorAll('button[type="submit"]')];
+    buttons.forEach(button => { button.disabled = true; });
+    status.textContent = t(signingUp ? "auth_creating_account" : "auth_signing_in");
     try {
       const { data, error } = signingUp
         ? await client.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } })
@@ -75,6 +80,10 @@ export async function initializeAuth() {
       else status.textContent = t("auth_check_email");
     } catch {
       status.textContent = "Sign-in service is temporarily unavailable.";
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
+      form.removeAttribute("aria-busy");
+      delete form.dataset.submitting;
     }
   });
   return false;

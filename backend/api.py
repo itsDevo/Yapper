@@ -138,8 +138,14 @@ def auth_access():
 @api.get("/provider/usage")
 async def provider_usage():
     """Only expose configured provider names and the caller's Yapper allowance."""
+    default_chat = (config.AI_PROVIDER if (config.AI_PROVIDER == "openai" and config.OPENAI_API_KEY or
+                                           config.AI_PROVIDER == "openrouter" and config.OPENROUTER_API_KEY)
+                    else "openai" if config.OPENAI_API_KEY else "openrouter" if config.OPENROUTER_API_KEY else "")
+    default_voice = ("elevenlabs" if config.ELEVENLABS_API_KEY and config.ELEVENLABS_VOICE_ID else
+                     "openai" if config.OPENAI_API_KEY else "browser")
     return {"chat": {"openai": bool(config.OPENAI_API_KEY), "openrouter": bool(config.OPENROUTER_API_KEY)},
             "voice": {"openai": bool(config.OPENAI_API_KEY), "elevenlabs": bool(config.ELEVENLABS_API_KEY and config.ELEVENLABS_VOICE_ID), "browser": True},
+            "default_chat": default_chat, "default_voice": default_voice,
             "allowance": {"remaining": provider_quota.remaining(current_user_id.get()) if config.AUTH_ENABLED else config.DAILY_PROVIDER_UNITS,
                           "max": config.DAILY_PROVIDER_UNITS, "unit": "weighted_requests", "resets": "00:00 UTC"}}
 
@@ -258,6 +264,8 @@ def _require_tutor_key(for_finish: bool = False) -> None:
 
 @api.post("/session/start")
 def start_session(body: SessionStart):
+    started = time.perf_counter()
+    timings = {}
     _require_tutor_key()
     _learner_or_404(body.learner_id)
     language = _language_or_400(body.target_language) if body.target_language else None
@@ -268,24 +276,39 @@ def start_session(body: SessionStart):
     session_id = db.execute("INSERT INTO sessions (learner_id, scenario, language) VALUES (?, ?, ?)",
                             (learner["id"], body.scenario, language))
     is_placement = body.scenario == placement.SCENARIO
-    plan = [] if is_placement else planner.plan(learner["id"], language)
+    with Timer() as timer:
+        plan = [] if is_placement else planner.plan(learner["id"], language)
+    timings["plan"] = timer.ms
     planner.save_plan(session_id, plan)
     # Memory is retrieved once here and stored, so later turns don't repeat the search.
-    db.execute("UPDATE sessions SET memory = ? WHERE id = ?",
-               ("" if is_placement else planner.memory_block(learner["id"], language, body.scenario), session_id))
+    with Timer() as timer:
+        memory = "" if is_placement else planner.memory_block(learner["id"], language, body.scenario)
+    timings["memory"] = timer.ms
+    db.execute("UPDATE sessions SET memory = ? WHERE id = ?", (memory, session_id))
     session = db.get_session(session_id)
     targets = [t["text"] for t in plan]
 
-    tutor_text = conversation.opening_line(learner, session)
+    try:
+        with Timer() as timer:
+            tutor_text = conversation.opening_line(learner, session)
+    except (APIConnectionError, APITimeoutError) as exc:
+        db.execute("UPDATE sessions SET discarded = 1, ended_at = datetime('now') WHERE id = ?", (session_id,))
+        log.warning("Conversation provider timed out during session start: %s", type(exc).__name__)
+        raise HTTPException(503, "Conversation provider took too long to respond. Please retry starting the session.") from exc
+    timings["llm"] = timer.ms
     db.add_message(session_id, "tutor", tutor_text)
     try:
-        audio_b64 = tts.text_to_speech_b64(tutor_text, learner["target_language"])
+        with Timer() as timer:
+            audio_b64 = tts.text_to_speech_b64(tutor_text, learner["target_language"])
+        timings["tts"] = timer.ms
         audio_error = False
     except Exception as exc:
         audio_b64 = ""  # a speech provider outage must not strand a started conversation
         audio_error = _voice_error_detail(exc)
+    timings["total"] = round((time.perf_counter() - started) * 1000)
+    log.info("Session start timings (ms): %s", timings)
     return {"session_id": session_id, "tutor_text": tutor_text, "audio_b64": audio_b64, "targets": targets,
-            "target_language": language, "level": learner["level"], "audio_error": audio_error}
+            "target_language": language, "level": learner["level"], "audio_error": audio_error, "timings_ms": timings}
 
 
 @api.get("/session/active")
@@ -362,13 +385,18 @@ async def _prepare_turn(session_id: int, text: str | None, audio: UploadFile | N
         raise HTTPException(400, "Send either 'audio' or 'text'")
     if not user_text:
         raise HTTPException(422, "I couldn't hear anything. Hold the button while you speak, a bit closer to the mic.")
-    db.add_message(session_id, "user", user_text)
+    user_message_id = db.add_message(session_id, "user", user_text)
     with Timer() as t:
         extra_memory = ("" if session["scenario"] == placement.SCENARIO else
                         planner.turn_memory(learner["id"], learner["target_language"], user_text))
     timings["memory"] = t.ms
-    with Timer() as t:
-        tutor_text = conversation.tutor_reply(learner, session, extra_memory)
+    try:
+        with Timer() as t:
+            tutor_text = conversation.tutor_reply(learner, session, extra_memory)
+    except (APIConnectionError, APITimeoutError) as exc:
+        db.execute("DELETE FROM messages WHERE id = ? AND session_id = ?", (user_message_id, session_id))
+        log.warning("Conversation provider timed out during session turn: %s", type(exc).__name__)
+        raise HTTPException(503, "Conversation provider took too long to respond. You can retry or resume your session.") from exc
     timings["llm"] = t.ms
     return user_text, tutor_text, timings
 
@@ -397,6 +425,7 @@ async def session_turn_stream(session_id: int = Form(...), text: str | None = Fo
                 yield json.dumps({"type": "audio_error", "message": _voice_error_detail(exc)}) + "\n"
         finally:
             timings["total"] = round((time.perf_counter() - started) * 1000)
+            log.info("Session turn timings (ms): %s", timings)
             db.add_message(session_id, "tutor", tutor_text, timings=timings)
         yield json.dumps({"type": "done", "timings_ms": timings}) + "\n"
 

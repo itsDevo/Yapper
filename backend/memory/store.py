@@ -102,6 +102,26 @@ def search(name: str, embedding: list[float], where: dict, k: int) -> list[dict]
     ]
 
 
+def has_hosted_entries(name: str, learner_id: int, language: str | None = None,
+                       kind: str | None = None) -> bool:
+    """Avoid an external embedding request when this learner has no stored vectors."""
+    if not config.DATABASE_URL:
+        return True
+    from data.db import _pg_connect
+    filters = ["collection = %s", "metadata ->> 'learner_id' = %s"]
+    values = [collection_name(name), str(learner_id)]
+    if language:
+        filters.append("metadata ->> 'language' = %s")
+        values.append(language)
+    if kind:
+        filters.append("metadata ->> 'kind' = %s")
+        values.append(kind)
+    with closing(_pg_connect()) as conn, conn:
+        with conn.cursor() as cur:
+            cur.execute(f"SELECT 1 FROM public.tutor_vectors WHERE {' AND '.join(filters)} LIMIT 1", values)
+            return cur.fetchone() is not None
+
+
 def update_metadata(name: str, ids: list[str], metadatas: list[dict]) -> None:
     if config.DATABASE_URL:
         if not ids:

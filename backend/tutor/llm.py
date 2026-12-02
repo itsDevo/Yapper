@@ -23,16 +23,22 @@ _client: OpenAI | None = None
 _chat_client: OpenAI | None = None
 
 
+def _client_options() -> dict:
+    # The SDK's long default timeout and automatic retries can leave a turn
+    # waiting for minutes on a serverless function.
+    return {"timeout": config.PROVIDER_TIMEOUT_SECONDS, "max_retries": 0}
+
+
 def chat_client() -> OpenAI:
     global _chat_client
     selected = current_provider.get()
     if selected:
-        return OpenAI(base_url="https://openrouter.ai/api/v1", api_key=selected.key) if selected.name == "openrouter" else OpenAI(api_key=selected.key)
+        return OpenAI(base_url="https://openrouter.ai/api/v1", api_key=selected.key, **_client_options()) if selected.name == "openrouter" else OpenAI(api_key=selected.key, **_client_options())
     if config.TEXT_ONLY and not config.FAKE_LLM:
         if not config.OPENROUTER_API_KEY:
             raise RuntimeError("OPENROUTER_API_KEY is missing. Set it in backend/.env for text-only mode.")
         if _chat_client is None:
-            _chat_client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=config.OPENROUTER_API_KEY)
+            _chat_client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=config.OPENROUTER_API_KEY, **_client_options())
         return _chat_client
     return client()
 
@@ -41,11 +47,11 @@ def client() -> OpenAI:
     global _client
     selected = current_provider.get()
     if selected and selected.name == "openai":
-        return OpenAI(api_key=selected.key)
+        return OpenAI(api_key=selected.key, **_client_options())
     if _client is None:
         if not config.OPENAI_API_KEY:
             raise RuntimeError("OPENAI_API_KEY is missing. Copy backend/.env.example to backend/.env and add the key.")
-        _client = OpenAI(api_key=config.OPENAI_API_KEY)
+        _client = OpenAI(api_key=config.OPENAI_API_KEY, **_client_options())
     return _client
 
 
@@ -129,7 +135,7 @@ def synthesize(text: str, instructions: str | None = None) -> bytes:
         kwargs = {"model": model, "voice": config.TTS_VOICE, "input": text, "response_format": "mp3"}
         if instructions and model.startswith("gpt-4o-mini-tts"):
             kwargs["instructions"] = instructions
-        return OpenAI(api_key=voice.key or selected.key).audio.speech.create(**kwargs).content
+        return OpenAI(api_key=voice.key or selected.key, **_client_options()).audio.speech.create(**kwargs).content
     if (selected and selected.name == "openrouter") or (not selected and config.TTS_PROVIDER == "browser"):
         return b""  # real chat, no paid TTS; learner can read the response
     if not selected and config.TTS_PROVIDER == "elevenlabs":

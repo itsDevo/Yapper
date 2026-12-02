@@ -33,6 +33,7 @@ function AudioPreferences() {
           showValue formatValue={v => `${v.toFixed(2)}×`} ariaLabel={t('speed')}
           onChange={playbackRate => setAudioPreferences({playbackRate})} />
         <p>{t('speed_note')}</p></div>
+      <button type="button" className="btn ghost transcript-preference" onClick={() => window.dispatchEvent(new Event('tutor:toggle-transcript'))}>{t('transcript')}</button>
     </div>
   </details>;
 }

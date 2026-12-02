@@ -4,7 +4,9 @@ import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState 
 import './CurvedLoop.css';
 
 const VIEW_WIDTH = 1440;
-const VIEW_HEIGHT = 120;
+// The large display font needs room below its baseline for descenders as the
+// wave moves; a 120px SVG viewport clipped the lower half of letters.
+const VIEW_HEIGHT = 240;
 const MAX_FLING = 4000;
 const WAVE_LENGTH = 960;
 const RING_RADIUS = 2.2;

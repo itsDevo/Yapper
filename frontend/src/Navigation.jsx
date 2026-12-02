@@ -22,16 +22,20 @@ export default function Navigation() {
   const touchTimer = useRef(null);
   const revealTap = useRef(false);
   const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 600px)').matches);
   const ref = useRef(null);
   useEffect(() => {
     const route = () => setActive(location.hash.slice(1) || 'home');
     const badge = e => setDue(e.detail);
     const media = matchMedia('(prefers-reduced-motion: reduce)');
+    const narrow = matchMedia('(max-width: 600px)');
     const motion = () => setReduced(media.matches);
+    const resize = () => setCompact(narrow.matches);
     window.addEventListener('hashchange', route);
     window.addEventListener('tutor:due', badge);
     media.addEventListener('change', motion);
-    return () => { window.removeEventListener('hashchange', route); window.removeEventListener('tutor:due', badge); media.removeEventListener('change', motion); };
+    narrow.addEventListener('change', resize);
+    return () => { window.removeEventListener('hashchange', route); window.removeEventListener('tutor:due', badge); media.removeEventListener('change', motion); narrow.removeEventListener('change', resize); };
   }, []);
   useEffect(() => () => clearTimeout(touchTimer.current), []);
   const touchReveal = event => {
@@ -52,8 +56,8 @@ export default function Navigation() {
       onClickCapture={event => {
         if (revealTap.current) { event.preventDefault(); event.stopPropagation(); revealTap.current = false; }
       }}>
-      <Dock items={items} baseItemSize={70} magnification={reduced ? 70 : 82}
-        panelHeight={90} gap={8} roundness={0.32} bounce={!reduced}
+      <Dock items={items} baseItemSize={compact ? 54 : 70} magnification={reduced ? (compact ? 54 : 70) : (compact ? 62 : 82)}
+        panelHeight={compact ? 74 : 90} gap={compact ? 4 : 8} roundness={0.32} bounce={!reduced}
         showLabels={false} accentColor="#bad7cc" badgeColor="#96715f" className="tutor-dock" />
     </nav>;
 }

@@ -67,17 +67,34 @@ export function mountExerciseCards() {
 }
 export function mountStats() {
   const root = createRoot(document.getElementById('stats'));
+  function CountUp({ value, decimals = 0, suffix = '' }) {
+    const target = Number(value) || 0;
+    const [shown, setShown] = React.useState(0);
+    React.useEffect(() => {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setShown(target); return; }
+      let frame;
+      const start = performance.now();
+      const animate = now => {
+        const progress = Math.min(1, (now - start) / 650);
+        setShown(target * (1 - (1 - progress) ** 3));
+        if (progress < 1) frame = requestAnimationFrame(animate);
+      };
+      frame = requestAnimationFrame(animate);
+      return () => cancelAnimationFrame(frame);
+    }, [target]);
+    return <>{shown.toFixed(decimals)}{suffix}</>;
+  }
   // A readable learning record, with the current level and review work in context.
   window.addEventListener('tutor:progress', ({ detail: p }) => {
     const l = p.labels;
     root.render(<section className="learning-record" aria-label={l.level}>
       <div className="learning-record-level"><span>{l.level}</span><strong>{p.level}</strong><small>{l.language}</small></div>
       <dl className="learning-record-details">
-        <div><dt>{l.sessions}</dt><dd>{p.sessions}</dd></div>
-        <div><dt>{l.minutes}</dt><dd>{p.minutes_spoken}</dd></div>
-        <div><dt>{l.cards}</dt><dd>{p.cards_total}</dd></div>
-        <div><dt>{l.due}</dt><dd>{p.cards_due}</dd></div>
-        <div><dt>{l.accuracy}</dt><dd>{p.review_accuracy == null ? '—' : `${Math.round(p.review_accuracy * 100)}%`}</dd></div>
+        <div><dt>{l.sessions}</dt><dd><CountUp value={p.sessions} /></dd></div>
+        <div><dt>{l.minutes}</dt><dd><CountUp value={p.minutes_spoken} decimals={1} /></dd></div>
+        <div><dt>{l.cards}</dt><dd><CountUp value={p.cards_total} /></dd></div>
+        <div><dt>{l.due}</dt><dd><CountUp value={p.cards_due} /></dd></div>
+        <div><dt>{l.accuracy}</dt><dd>{p.review_accuracy == null ? '-' : <CountUp value={Math.round(p.review_accuracy * 100)} suffix="%" />}</dd></div>
       </dl>
     </section>);
   });

@@ -680,6 +680,12 @@ const SETTINGS_DIALOG_STRINGS = {
   Portuguese: { settings_close: "Fechar configurações", provider_not_configured: "{provider} não está disponível nesta implantação. Verifique a chave de Production no Vercel e implante novamente." },
 };
 for (const [language, strings] of Object.entries(SETTINGS_DIALOG_STRINGS)) Object.assign(PLACEMENT[language], strings);
+const PROVIDER_DETAIL_STRINGS = {
+  English: { home_provider_allowance: "{provider}: {remaining} of {max} Yapper units left today. Resets at {resets}.", home_voice_allowance: "{provider} voice uses the same daily Yapper allowance ({remaining} of {max} units left).", auth_signing_in: "Signing in…", auth_creating_account: "Creating your account…" },
+  Italian: { home_provider_allowance: "{provider}: {remaining} unità Yapper su {max} disponibili oggi. Si rinnova alle {resets}.", home_voice_allowance: "La voce {provider} usa la stessa quota giornaliera Yapper ({remaining} unità su {max}).", auth_signing_in: "Accesso in corso…", auth_creating_account: "Creazione dell'account…" },
+  Spanish: { home_provider_allowance: "{provider}: {remaining} de {max} unidades Yapper disponibles hoy. Se renueva a las {resets}.", home_voice_allowance: "La voz {provider} usa la misma cuota diaria Yapper ({remaining} de {max} unidades).", auth_signing_in: "Iniciando sesión…", auth_creating_account: "Creando la cuenta…" },
+};
+for (const [language, strings] of Object.entries(PROVIDER_DETAIL_STRINGS)) Object.assign(PLACEMENT[language], strings);
 
 export const getUiLanguage = () => ui;
 export const getLocale = () => CODES[ui];
