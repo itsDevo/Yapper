@@ -8,9 +8,6 @@ import threading
 import logging
 import os
 from contextvars import ContextVar
-import asyncio
-
-import httpx
 
 from openai import APIConnectionError, APIStatusError, APITimeoutError
 
@@ -20,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import StreamingResponse
 
 import config
+import provider_quota
 from auth import AuthMiddleware, current_user_id, is_admin, premium_access
 from request_provider import ProviderMiddleware, current_provider, current_voice
 from settings_import import MAX_BYTES, install_environment
@@ -76,7 +74,7 @@ def _voice_error_detail(exc: Exception) -> str:
     return "Speech provider failed. You can continue by typing."
 
 # Lets the frontend run on another local dev server (e.g. VS Code Live Server) during development.
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://localhost:5500", "http://127.0.0.1:5173", "http://127.0.0.1:5500"], allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type", "X-Tutor-Provider", "X-Tutor-Voice-Provider"])
 app.add_middleware(ProviderMiddleware)
 app.add_middleware(AuthMiddleware)
 
@@ -139,48 +137,11 @@ def auth_access():
 
 @api.get("/provider/usage")
 async def provider_usage():
-    """Best-effort usage for keys supplied by this browser tab; never persist credentials."""
-    chat = current_provider.get()
-    voice = current_voice.get()
-    chat_name = chat.name if chat else "none"
-    voice_name = voice.provider if voice else "openai" if chat_name == "openai" else "browser"
-    result = {"chat": {"provider": chat_name, "status": "unavailable"},
-              "voice": {"provider": voice_name, "status": "unavailable"}}
-
-    async def openrouter(client):
-        try:
-            response = await client.get("https://openrouter.ai/api/v1/key",
-                                        headers={"Authorization": f"Bearer {chat.key}"})
-            response.raise_for_status()
-            data = response.json().get("data", {})
-            return {"provider": "openrouter", "status": "ok", "usage": data.get("usage"),
-                    "limit": data.get("limit"), "remaining": data.get("limit_remaining"),
-                    "reset": data.get("limit_reset"), "free_requests": data.get("free_model_daily_requests")}
-        except (httpx.HTTPError, ValueError, AttributeError):
-            return {"provider": "openrouter", "status": "unavailable"}
-
-    async def elevenlabs(client):
-        try:
-            response = await client.get("https://api.elevenlabs.io/v1/user/subscription",
-                                        headers={"xi-api-key": voice.key})
-            response.raise_for_status()
-            data = response.json()
-            return {"provider": "elevenlabs", "status": "ok", "used": data.get("character_count"),
-                    "limit": data.get("character_limit"), "resets_at": data.get("next_character_count_reset_unix")}
-        except (httpx.HTTPError, ValueError, AttributeError):
-            return {"provider": "elevenlabs", "status": "unavailable"}
-
-    async with httpx.AsyncClient(timeout=5) as client:
-        tasks = []
-        if chat_name == "openrouter":
-            tasks.append(("chat", openrouter(client)))
-        if voice_name == "elevenlabs" and voice:
-            tasks.append(("voice", elevenlabs(client)))
-        if tasks:
-            responses = await asyncio.gather(*(task for _, task in tasks))
-            for (slot, _), value in zip(tasks, responses):
-                result[slot] = value
-    return result
+    """Only expose configured provider names and the caller's Yapper allowance."""
+    return {"chat": {"openai": bool(config.OPENAI_API_KEY), "openrouter": bool(config.OPENROUTER_API_KEY)},
+            "voice": {"openai": bool(config.OPENAI_API_KEY), "elevenlabs": bool(config.ELEVENLABS_API_KEY and config.ELEVENLABS_VOICE_ID), "browser": True},
+            "allowance": {"remaining": provider_quota.remaining(current_user_id.get()) if config.AUTH_ENABLED else config.DAILY_PROVIDER_UNITS,
+                          "max": config.DAILY_PROVIDER_UNITS, "unit": "weighted_requests", "resets": "00:00 UTC"}}
 
 
 def _admin_or_403() -> None:
@@ -256,7 +217,7 @@ def get_learner(learner_id: int):
     return {"learner_id": l["id"], "name": l["name"], "target_language": l["target_language"],
             "explanation_language": l["explanation_language"], "goal": l["goal"],
             "level": db.get_level(l["id"], l["target_language"]),
-            "voice_enabled": (current_provider.get().name == "openai" if current_provider.get() else config.FAKE_LLM or not config.TEXT_ONLY or config.OPENROUTER_VOICE),
+              "voice_enabled": bool(config.OPENAI_API_KEY or config.FAKE_LLM or config.OPENROUTER_VOICE),
             "tts_enabled": (current_voice.get().provider != "browser" if current_voice.get() else (current_provider.get().name == "openai" if current_provider.get() else not config.FAKE_LLM and config.TTS_PROVIDER != "browser")),
             "languages": db.languages_of(l["id"]),
             "supported_languages": list(config.SUPPORTED_LANGUAGES)}
@@ -289,12 +250,10 @@ def update_learner(learner_id: int, body: LearnerUpdate):
 def _require_tutor_key(for_finish: bool = False) -> None:
     if current_provider.get() or config.FAKE_LLM:
         return
-    configured_key = config.OPENROUTER_API_KEY if config.TEXT_ONLY else config.OPENAI_API_KEY
+    configured_key = config.OPENROUTER_API_KEY or config.OPENAI_API_KEY
     if not configured_key:
         action = "return to Talk and resume this conversation" if for_finish else "start a conversation"
-        raise HTTPException(400, "An OpenAI or OpenRouter API key is needed for conversation text and analysis. "
-                            "On Home, open the gear, then Advanced settings > API settings; select the provider, "
-                            f"paste its API key and click Use this key. Then {action}. The ElevenLabs key is only for voice.")
+        raise HTTPException(503, f"No conversation provider is configured on the server. Ask an administrator to configure OpenAI or OpenRouter, then {action}.")
 
 
 @api.post("/session/start")
@@ -381,7 +340,7 @@ async def _prepare_turn(session_id: int, text: str | None, audio: UploadFile | N
                         session: dict, learner: dict) -> tuple[str, str, dict]:
     timings = {"asr": 0, "memory": 0, "llm": 0, "tts": 0}
     if audio is not None:
-        if current_provider.get() and current_provider.get().name == "openrouter" or (not current_provider.get() and config.TEXT_ONLY and not config.FAKE_LLM and not config.OPENROUTER_VOICE):
+        if not config.OPENAI_API_KEY and (current_provider.get() and current_provider.get().name == "openrouter" or (not current_provider.get() and config.TEXT_ONLY and not config.FAKE_LLM and not config.OPENROUTER_VOICE)):
             raise HTTPException(400, "Microphone input needs a speech-to-text provider. Type your message in text-only mode.")
         audio_bytes = await audio.read()
         try:

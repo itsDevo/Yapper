@@ -97,8 +97,10 @@ def transcribe(audio_bytes: bytes, filename: str, language_code: str | None = No
         _record_estimate("asr", "", text)
         return text
     router = config.TEXT_ONLY and config.OPENROUTER_VOICE and not selected
-    if (config.TEXT_ONLY and not selected) and not router or (selected and selected.name == "openrouter"):
+    if ((config.TEXT_ONLY and not selected) and not router or (selected and selected.name == "openrouter")) and not config.OPENAI_API_KEY:
         raise RuntimeError("Speech transcription is unavailable in text-only mode; use browser recognition or type.")
+    if selected and selected.name == "openrouter":
+        router = False  # The shared OpenAI key supplies transcription for OpenRouter conversations.
     model = config.OPENROUTER_ASR_MODEL if router else config.ASR_MODEL
     kwargs = {"model": model, "file": (filename, audio_bytes)}
     if language_code:

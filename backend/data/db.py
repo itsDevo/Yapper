@@ -50,6 +50,8 @@ def init_db() -> None:
         # serverless cold start. A missing schema should fail clearly.
         if not query_one("SELECT to_regclass('public.learners') AS table_name")["table_name"]:
             raise RuntimeError("Run backend/data/postgres_schema.sql in the Supabase SQL Editor first.")
+        if not query_one("SELECT to_regclass('public.provider_usage') AS table_name")["table_name"]:
+            raise RuntimeError("Run the provider_usage migration in the Supabase SQL Editor first.")
         return
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with connect() as conn:

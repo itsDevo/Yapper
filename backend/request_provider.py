@@ -1,7 +1,6 @@
-"""Credentials scoped to one HTTP request, never persisted on the server."""
+"""Select server-held provider credentials for one request."""
 from contextvars import ContextVar
 from dataclasses import dataclass
-import re
 
 
 @dataclass(frozen=True)
@@ -32,30 +31,28 @@ class ProviderMiddleware:
             return await self.app(scope, receive, send)
         headers = dict(scope.get("headers", []))
         name = headers.get(b"x-tutor-provider", b"").decode("ascii", errors="ignore")
-        key = headers.get(b"x-tutor-api-key", b"").decode("utf-8", errors="ignore")
-        voice_key = headers.get(b"x-tutor-voice-key", b"").decode("utf-8", errors="ignore")
-        voice_id = headers.get(b"x-tutor-voice-id", b"").decode("ascii", errors="ignore")
         voice_name = headers.get(b"x-tutor-voice-provider", b"").decode("ascii", errors="ignore")
-        if not voice_name and (voice_key or voice_id):
-            voice_name = "elevenlabs"  # Existing browser sessions remain valid.
-        if name or key:
-            if name not in ("openai", "openrouter") or not key or len(key) > 512 or "\n" in key or "\r" in key:
-                body = b'{"detail":"Choose a provider and a valid API key in Advanced settings."}'
-                await send({"type": "http.response.start", "status": 400, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
-                return await send({"type": "http.response.body", "body": body})
-        voice_valid = voice_name in ("", "browser", "openai", "elevenlabs") and len(voice_key) <= 512 and "\n" not in voice_key and "\r" not in voice_key
-        if voice_name == "elevenlabs":
-            voice_valid = voice_valid and bool(voice_key) and bool(re.fullmatch(r"[A-Za-z0-9_-]{1,128}", voice_id))
-        elif voice_name == "openai":
-            voice_valid = voice_valid and not voice_id and bool(voice_key or name == "openai")
+        import config
+        if not name and not config.FAKE_LLM:
+            name = config.AI_PROVIDER or ("openai" if config.OPENAI_API_KEY else "openrouter" if config.OPENROUTER_API_KEY else "")
+        if not voice_name and not config.FAKE_LLM:
+            voice_name = ("elevenlabs" if config.ELEVENLABS_API_KEY and config.ELEVENLABS_VOICE_ID else
+                          "openai" if config.OPENAI_API_KEY else "browser")
+        if b"x-tutor-api-key" in headers or b"x-tutor-voice-key" in headers or b"x-tutor-voice-id" in headers:
+            body = b'{"detail":"Personal API keys are no longer accepted. Reload the page."}'
+        elif name not in ("", "openai", "openrouter") or voice_name not in ("", "browser", "openai", "elevenlabs"):
+            body = b'{"detail":"Invalid provider choice."}'
+        elif (name == "openai" and not config.OPENAI_API_KEY or name == "openrouter" and not config.OPENROUTER_API_KEY
+              or voice_name == "openai" and not config.OPENAI_API_KEY
+              or voice_name == "elevenlabs" and not (config.ELEVENLABS_API_KEY and config.ELEVENLABS_VOICE_ID)):
+            body = b'{"detail":"The selected provider is not configured on the server."}'
         else:
-            voice_valid = voice_valid and not voice_key and not voice_id
-        if not voice_valid:
-            body = b'{"detail":"Choose a voice provider and valid credentials in Advanced settings. OpenAI voice needs an OpenAI key."}'
+            body = None
+        if body:
             await send({"type": "http.response.start", "status": 400, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
             return await send({"type": "http.response.body", "body": body})
-        token = current_provider.set(Provider(name, key) if name else None)
-        voice_token = current_voice.set(VoiceProvider(voice_name, voice_key, voice_id) if voice_name else None)
+        token = current_provider.set(Provider(name, config.OPENAI_API_KEY if name == "openai" else config.OPENROUTER_API_KEY) if name else None)
+        voice_token = current_voice.set(VoiceProvider(voice_name, config.OPENAI_API_KEY if voice_name == "openai" else config.ELEVENLABS_API_KEY if voice_name == "elevenlabs" else "", config.ELEVENLABS_VOICE_ID if voice_name == "elevenlabs" else "") if voice_name else None)
         try:
             await self.app(scope, receive, send)
         finally:

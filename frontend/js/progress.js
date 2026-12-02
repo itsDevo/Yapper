@@ -14,7 +14,7 @@ let progressRequest = 0;
 function renderStats(p) {
   window.dispatchEvent(new CustomEvent("tutor:progress", { detail: { ...p, labels: {
     sessions: t("s_sessions"), minutes: t("s_minutes"), accuracy: t("s_accuracy"),
-    cards: t("s_cards"), due: t("s_due"), level: t("s_level") } } }));
+    cards: t("s_cards"), due: t("s_due"), level: t("s_level"), language: langName(p.language) } } }));
 }
 
 // Opening the tab shows the language being practised; the chips switch to another one.

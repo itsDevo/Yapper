@@ -6,6 +6,7 @@ import json
 import httpx
 
 import config
+import provider_quota
 
 current_user_id: ContextVar[str | None] = ContextVar("current_user_id", default=None)
 
@@ -85,6 +86,9 @@ class AuthMiddleware:
                     return await _reject(send, 503, "Premium access check is temporarily unavailable.")
                 if not approved:
                     return await _reject(send, 403, "This account is awaiting premium access approval.")
+                units = provider_quota.cost(scope["path"], scope.get("method", ""))
+                if units and not provider_quota.reserve(str(user_id), units):
+                    return await _reject(send, 429, "Daily Yapper allowance reached. Try again tomorrow.")
             return await self.app(scope, receive, send)
         finally:
             current_user_id.reset(user_token)

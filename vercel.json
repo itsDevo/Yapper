@@ -3,6 +3,11 @@
   "fluid": true,
   "buildCommand": "npm ci --prefix frontend && npm run build --prefix frontend && python scripts/prepare_public.py",
   "outputDirectory": "public",
+  "headers": [{"source": "/(.*)", "headers": [
+    {"key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"},
+    {"key": "Referrer-Policy", "value": "strict-origin-when-cross-origin"},
+    {"key": "X-Content-Type-Options", "value": "nosniff"}
+  ]}],
   "functions": {
     "app.py": {
       "maxDuration": 300,

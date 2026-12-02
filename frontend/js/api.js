@@ -7,24 +7,17 @@ import { authHeaders, showAccessGate } from "./auth.js";
 
 // Served by FastAPI -> same origin. Opened from VS Code Live Server (:5500) -> call the backend on :8000.
 const API_BASE = location.port === "5500" ? "http://localhost:8000/api" : "/api";
-const KEY_STORAGE = "yapper:personal-api";
-const VOICE_STORAGE = "yapper:personal-voice";
+const KEY_STORAGE = "yapper:text-provider";
+const VOICE_STORAGE = "yapper:voice-provider";
+// Clear credentials saved by older releases as soon as the new bundle starts.
+sessionStorage.removeItem("yapper:personal-api");
+sessionStorage.removeItem("yapper:personal-voice");
 function credentialHeaders() {
   const headers = {};
-  try {
-    const { provider, key } = JSON.parse(sessionStorage.getItem(KEY_STORAGE) || "null") || {};
-    if (["openai", "openrouter"].includes(provider) && key)
-      Object.assign(headers, { "X-Tutor-Provider": provider, "X-Tutor-Api-Key": key });
-  } catch { /* ignore an invalid session entry */ }
-  try {
-    const { provider, key, voiceId } = JSON.parse(sessionStorage.getItem(VOICE_STORAGE) || "null") || {};
-    const choice = provider || (key && voiceId ? "elevenlabs" : "");
-    if (["browser", "openai", "elevenlabs"].includes(choice)) {
-      headers["X-Tutor-Voice-Provider"] = choice;
-      if (key) headers["X-Tutor-Voice-Key"] = key;
-      if (choice === "elevenlabs" && voiceId) headers["X-Tutor-Voice-Id"] = voiceId;
-    }
-  } catch { /* ignore an invalid voice entry */ }
+  const provider = localStorage.getItem(KEY_STORAGE);
+  const voice = localStorage.getItem(VOICE_STORAGE);
+  if (["openai", "openrouter"].includes(provider)) headers["X-Tutor-Provider"] = provider;
+  if (["browser", "openai", "elevenlabs"].includes(voice)) headers["X-Tutor-Voice-Provider"] = voice;
   return headers;
 }
 
@@ -49,27 +42,12 @@ async function request(method, path, body, isForm = false) {
 }
 
 export const api = {
-  personalProvider: () => credentialHeaders()["X-Tutor-Provider"] || "",
-  setPersonalKey: (provider, key) => {
-    if (!["openai", "openrouter"].includes(provider) || !key || key.length > 512) throw new Error("Choose a valid provider and API key.");
-    sessionStorage.setItem(KEY_STORAGE, JSON.stringify({ provider, key }));
-  },
-  clearPersonalKey: () => sessionStorage.removeItem(KEY_STORAGE),
-  personalVoice: () => {
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(VOICE_STORAGE) || "null");
-      return saved ? { ...saved, provider: saved.provider || "elevenlabs" } : null;
-    } catch { return null; }
-  },
-  setPersonalVoice: (provider, key = "", voiceId = "") => {
-    if (!["browser", "openai", "elevenlabs"].includes(provider) || key.length > 512 || /[\r\n]/.test(key) ||
-        (provider === "elevenlabs" && (!key || !/^[a-zA-Z0-9_-]{1,128}$/.test(voiceId))) ||
-        (provider !== "elevenlabs" && voiceId) || (provider === "browser" && key) ||
-        (provider === "openai" && !key && api.personalProvider() !== "openai"))
-      throw new Error("Select a voice provider and add its required API key and voice ID.");
-    sessionStorage.setItem(VOICE_STORAGE, JSON.stringify({ provider, key, voiceId }));
-  },
-  clearPersonalVoice: () => sessionStorage.removeItem(VOICE_STORAGE),
+  personalProvider: () => localStorage.getItem(KEY_STORAGE) || "",
+  setPersonalKey: (provider) => { if (!["openai", "openrouter"].includes(provider)) throw new Error("Choose a provider."); localStorage.setItem(KEY_STORAGE, provider); },
+  clearPersonalKey: () => localStorage.removeItem(KEY_STORAGE),
+  personalVoice: () => { const provider = localStorage.getItem(VOICE_STORAGE); return provider ? { provider } : null; },
+  setPersonalVoice: (provider) => { if (!["browser", "openai", "elevenlabs"].includes(provider)) throw new Error("Choose a voice provider."); localStorage.setItem(VOICE_STORAGE, provider); },
+  clearPersonalVoice: () => localStorage.removeItem(VOICE_STORAGE),
   createLearner: (data) => request("POST", "/learner", data),
   getLearner: (id) => request("GET", `/learner/${id}`),
   listLearners: (preferredId = null) => request("GET", preferredId == null ? "/learners" : `/learners?preferred_id=${encodeURIComponent(preferredId)}`),

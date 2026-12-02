@@ -24,6 +24,9 @@ from tutor import llm
 from fastapi import HTTPException
 from openai import APIStatusError
 
+sys.path.insert(0, str(Path(__file__).parent))
+from isolated import IsolatedTest  # noqa: E402
+
 
 def complete(coroutine):
     """Text-only handlers have no await points; run them without a socket-backed event loop."""
@@ -34,7 +37,7 @@ def complete(coroutine):
     raise AssertionError("The handler unexpectedly suspended")
 
 
-class LearningLoopTests(unittest.TestCase):
+class LearningLoopTests(IsolatedTest):
     def test_switch_to_openai_overrides_legacy_openrouter_settings(self):
         env = {**os.environ, "AI_PROVIDER": "openai", "TEXT_ONLY": "1", "LLM_MODEL": "openrouter/free",
                "OPENAI_LLM_MODEL": "gpt-4o-mini", "TTS_PROVIDER": "auto", "TTS_VOICE": "marin"}
@@ -342,9 +345,9 @@ class LearningLoopTests(unittest.TestCase):
             complete(api.session_turn(session_id=session_id, text="Ieri ho andato al cinema.", audio=None))
             with patch.object(config, "FAKE_LLM", False), patch.object(config, "OPENAI_API_KEY", ""), \
                  patch.object(config, "TEXT_ONLY", False):
-                with self.assertRaisesRegex(HTTPException, "OpenAI or OpenRouter API key is needed") as error:
+                with self.assertRaisesRegex(HTTPException, "No conversation provider is configured") as error:
                     api.end_session(api.SessionEnd(session_id=session_id))
-                self.assertEqual(error.exception.status_code, 400)
+                self.assertEqual(error.exception.status_code, 503)
             self.assertEqual(db.query_one("SELECT COUNT(*) AS n FROM errors")["n"], 0)
             self.assertIsNone(db.get_session(session_id)["ended_at"])
             self.assertTrue(api.end_session(api.SessionEnd(session_id=session_id))["cards"])

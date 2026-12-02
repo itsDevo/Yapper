@@ -36,7 +36,7 @@ export function enhanceButtons() {
   }
   document.querySelectorAll('main button, #onboarding button, .sm-toggle').forEach(node => {
     if (node.dataset.enhanced || node.closest('.site-dock-slot, [data-react-widget]')) return;
-    // Menu toggle transforms are managed by StaggeredMenu itself.
+    // Menu toggle buttons keep their own transforms.
     if (node.matches('.sm-toggle')) return;
     // List rows (mistakes, profiles) stay plain buttons that fill their row.
     if (node.matches('.mistake, .profile-item button')) return;
@@ -71,7 +71,7 @@ export function mountStats() {
   window.addEventListener('tutor:progress', ({ detail: p }) => {
     const l = p.labels;
     root.render(<section className="learning-record" aria-label={l.level}>
-      <div className="learning-record-level"><span>{l.level}</span><strong>{p.level}</strong><small>{p.language}</small></div>
+      <div className="learning-record-level"><span>{l.level}</span><strong>{p.level}</strong><small>{l.language}</small></div>
       <dl className="learning-record-details">
         <div><dt>{l.sessions}</dt><dd>{p.sessions}</dd></div>
         <div><dt>{l.minutes}</dt><dd>{p.minutes_spoken}</dd></div>

@@ -84,5 +84,6 @@ CREATE TABLE IF NOT EXISTS reviews (
 );
 
 CREATE INDEX IF NOT EXISTS idx_cards_due ON cards(learner_id, due);
+CREATE TABLE IF NOT EXISTS provider_usage (user_id TEXT NOT NULL, day TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day));
 CREATE INDEX IF NOT EXISTS idx_errors_learner ON errors(learner_id);
 CREATE INDEX IF NOT EXISTS idx_errors_concept ON errors(learner_id, concept_id);

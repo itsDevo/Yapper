@@ -665,6 +665,12 @@ for (const [language, strings] of Object.entries(SERVICE_CARD_STRINGS)) Object.a
 Object.assign(PLACEMENT.English, { home_requests_of_max: "{remaining} of {max} free requests left today." });
 Object.assign(PLACEMENT.Italian, { home_requests_of_max: "{remaining} richieste gratuite su {max} disponibili oggi." });
 Object.assign(PLACEMENT.Spanish, { home_requests_of_max: "{remaining} solicitudes gratuitas de {max} disponibles hoy." });
+const SERVER_PROVIDER_STRINGS = {
+  English: { server_keys_hint: "The team holds the keys on the server. Choose a provider.", server_voice_hint: "Choose a configured voice service.", home_allowance: "{remaining} of {max} daily Yapper units left. Resets at {resets}.", home_shared_allowance: "Voice uses your Yapper daily allowance. Shared provider balance is private.", api_settings: "Conversation provider" },
+  Italian: { server_keys_hint: "Le chiavi sono sul server del team. Scegli un provider.", server_voice_hint: "Scegli un servizio vocale configurato.", home_allowance: "{remaining} unità Yapper su {max} disponibili oggi. Si rinnova alle {resets}.", home_shared_allowance: "La voce usa la tua quota giornaliera Yapper. Il saldo condiviso è privato.", api_settings: "Provider della conversazione" },
+  Spanish: { server_keys_hint: "Las claves están en el servidor del equipo. Elige un proveedor.", server_voice_hint: "Elige un servicio de voz configurado.", home_allowance: "{remaining} de {max} unidades Yapper disponibles hoy. Se renueva a las {resets}.", home_shared_allowance: "La voz usa tu cuota diaria Yapper. El saldo compartido es privado.", api_settings: "Proveedor de conversación" },
+};
+for (const [language, strings] of Object.entries(SERVER_PROVIDER_STRINGS)) Object.assign(PLACEMENT[language], strings);
 
 export const getUiLanguage = () => ui;
 export const getLocale = () => CODES[ui];

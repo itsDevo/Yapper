@@ -17,6 +17,7 @@ TEXT_ONLY = AI_PROVIDER == "openrouter" if AI_PROVIDER else os.getenv("TEXT_ONLY
 OPENROUTER_VOICE = os.getenv("OPENROUTER_VOICE", "0").strip().lower() in ("1", "true", "yes")
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
 ELEVENLABS_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "")
+DAILY_PROVIDER_UNITS = max(1, int(os.getenv("DAILY_PROVIDER_UNITS", "60")))
 ELEVENLABS_TTS_MODEL = os.getenv("ELEVENLABS_TTS_MODEL", "eleven_flash_v2_5")
 TTS_PROVIDER = os.getenv("TTS_PROVIDER", "auto").strip().lower()
 if TTS_PROVIDER not in ("auto", "browser", "openai", "openrouter", "elevenlabs"):
