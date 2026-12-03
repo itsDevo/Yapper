@@ -624,12 +624,12 @@ const AUTH_STRINGS = {
 };
 for (const [language, strings] of Object.entries(AUTH_STRINGS)) Object.assign(PLACEMENT[language], strings);
 const STARTUP_STRINGS = {
-  English: { loading_account: "Loading your learning space…", retry: "Try again" },
-  Italian: { loading_account: "Caricamento dei tuoi progressi…", retry: "Riprova" },
-  Spanish: { loading_account: "Cargando tu progreso…", retry: "Reintentar" },
-  French: { loading_account: "Chargement de votre progression…", retry: "Réessayer" },
-  German: { loading_account: "Dein Lernfortschritt wird geladen…", retry: "Erneut versuchen" },
-  Portuguese: { loading_account: "Carregando seu progresso…", retry: "Tentar novamente" },
+  English: { loading_account: "Loading your learning space…", loading_create_profile: "Creating your profile…", loading_switch_profile: "Switching profiles…", switch_profile_fail: "Could not switch profiles", retry: "Try again" },
+  Italian: { loading_account: "Caricamento dei tuoi progressi…", loading_create_profile: "Creazione del profilo…", loading_switch_profile: "Cambio di profilo…", switch_profile_fail: "Impossibile cambiare profilo", retry: "Riprova" },
+  Spanish: { loading_account: "Cargando tu progreso…", loading_create_profile: "Creando tu perfil…", loading_switch_profile: "Cambiando de perfil…", switch_profile_fail: "No se pudo cambiar de perfil", retry: "Reintentar" },
+  French: { loading_account: "Chargement de votre progression…", loading_create_profile: "Création de votre profil…", loading_switch_profile: "Changement de profil…", switch_profile_fail: "Impossible de changer de profil", retry: "Réessayer" },
+  German: { loading_account: "Dein Lernfortschritt wird geladen…", loading_create_profile: "Dein Profil wird erstellt…", loading_switch_profile: "Profil wird gewechselt…", switch_profile_fail: "Profilwechsel fehlgeschlagen", retry: "Erneut versuchen" },
+  Portuguese: { loading_account: "Carregando seu progresso…", loading_create_profile: "Criando seu perfil…", loading_switch_profile: "Trocando de perfil…", switch_profile_fail: "Não foi possível trocar de perfil", retry: "Tentar novamente" },
 };
 for (const [language, strings] of Object.entries(STARTUP_STRINGS)) Object.assign(PLACEMENT[language], strings);
 const ACCESS_STRINGS = {

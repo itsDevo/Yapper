@@ -25,6 +25,7 @@ export function getLearnerId() {
 // remembered on this computer until the learner picks another one. The backend also stores it at each session.
 let learner = null;
 let newProfile = false;          // created in this visit: Home says "Welcome", not "Welcome back"
+let profileTransition = false;
 export const getLearner = () => learner;
 export const isNewProfile = () => newProfile;
 export const getLanguage = () => learner?.target_language || "Italian";
@@ -35,6 +36,17 @@ export function setLanguage(language) {
   storage.setItem(languageKey(), language);
 }
 export const getExplanationLanguage = () => learner?.explanation_language || "English";
+
+function showProfileLoading(message) {
+  $("app-loading-status").textContent = t(message);
+  $("app-loading-retry").classList.add("hidden");
+  $("app-loading").classList.remove("hidden");
+}
+
+function hideProfileLoading() {
+  $("app-loading").classList.add("hidden");
+  $("app-loading-status").textContent = t("loading_account");
+}
 
 // Interface language is a local display preference, independent of the language used for explanations.
 const interfaceKey = () => `interface_language_${getLearnerId()}`;
@@ -72,16 +84,32 @@ export async function loadLearner() {
 
 // Use another profile: everything (cards, progress, interface language) follows it.
 export async function switchProfile(learnerId) {
-  if (!(await leaveConversation())) return false;          // a conversation is open and the learner chose to stay
-  storage.setItem(learnerKey, learnerId);
-  newProfile = false;
-  await loadLearner();
-  setUiLanguage(getInterfaceLanguage());
-  renderLanguagePicker();
-  refreshDueBadge();
-  notify(t("t_switched"), t("t_switched_d", { name: learner?.name || "" }));
-  if (location.hash === "#home") route(); else location.hash = "#home";
-  return true;
+  if (profileTransition) return false;
+  profileTransition = true;
+  const previousId = getLearnerId();
+  const previousLearner = learner;
+  try {
+    if (!(await leaveConversation())) return false;          // the learner chose to stay
+    showProfileLoading("loading_switch_profile");
+    storage.setItem(learnerKey, learnerId);
+    await loadLearner();
+    newProfile = false;
+    setUiLanguage(getInterfaceLanguage());
+    renderLanguagePicker();
+    if (location.hash === "#home") route(); else location.hash = "#home";
+    await refreshDueBadge();
+    notify(t("t_switched"), t("t_switched_d", { name: learner?.name || "" }));
+    return true;
+  } catch (error) {
+    if (previousId) storage.setItem(learnerKey, previousId);
+    else storage.removeItem(learnerKey);
+    learner = previousLearner;
+    notify(t("switch_profile_fail"), error.message, "failed");
+    return false;
+  } finally {
+    hideProfileLoading();
+    profileTransition = false;
+  }
 }
 
 export async function refreshDueBadge() {
@@ -177,18 +205,31 @@ function initOnboarding() {
 
   $("onboarding-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (profileTransition) return;
+    profileTransition = true;
     const data = Object.fromEntries(new FormData(e.target));
     const switching = !!getLearnerId();
-    if (switching && !(await leaveConversation())) return;
-    const { learner_id } = await api.createLearner(data);
-    storage.setItem(learnerKey, learner_id);
-    newProfile = true;
-    await loadLearner();
-    setUiLanguage(getInterfaceLanguage());
-    renderLanguagePicker();
-    hideOnboarding();
-    if (location.hash === "#home") route(); else location.hash = "#home";
-    refreshDueBadge();
+    let createdId = null;
+    try {
+      if (switching && !(await leaveConversation())) return;
+      showProfileLoading("loading_create_profile");
+      ({ learner_id: createdId } = await api.createLearner(data));
+      storage.setItem(learnerKey, createdId);
+      await loadLearner();
+      newProfile = true;
+      setUiLanguage(getInterfaceLanguage());
+      renderLanguagePicker();
+      hideOnboarding();
+      if (location.hash === "#home") route(); else location.hash = "#home";
+      await refreshDueBadge();
+    } catch (error) {
+      notify(t("t_profile_fail"), error.message, "failed");
+      // The server already created this profile. Reload it instead of submitting a duplicate.
+      if (createdId) location.reload();
+    } finally {
+      hideProfileLoading();
+      profileTransition = false;
+    }
   });
 
   onUiLanguageChange(() => { if (!$("onboarding").classList.contains("hidden")) renderOnboardingChoices(); });
