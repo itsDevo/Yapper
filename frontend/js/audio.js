@@ -108,15 +108,18 @@ export async function playBase64(b64) {
     source = ac.createMediaElementSource(audio);
     watch(source).connect(ac.destination);
   }
-  await new Promise((resolve) => {
-    audio.onended = resolve;
-    audio.onerror = resolve;
-    audio.onpause = resolve;
-    audio.play().catch(resolve);
-  });
-  if (source) {
-    source.disconnect();
-    if (current === audio) analyser = null;
+  try {
+    await new Promise((resolve, reject) => {
+      audio.onended = resolve;
+      audio.onerror = () => reject(new Error("The speech audio could not be decoded."));
+      audio.onpause = resolve;
+      audio.play().catch(() => reject(new Error("The browser blocked speech playback. Tap the page and try again.")));
+    });
+  } finally {
+    if (source) {
+      source.disconnect();
+      if (current === audio) analyser = null;
+    }
   }
 }
 

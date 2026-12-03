@@ -13,7 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from pathlib import Path
 
-from openai import OpenAI
+from openai import APIStatusError, OpenAI
 
 import config
 from request_provider import current_provider, current_voice
@@ -27,6 +27,12 @@ def _client_options() -> dict:
     # The SDK's long default timeout and automatic retries can leave a turn
     # waiting for minutes on a serverless function.
     return {"timeout": config.PROVIDER_TIMEOUT_SECONDS, "max_retries": 0}
+
+
+def _missing_model(exc: APIStatusError) -> bool:
+    body = exc.body if isinstance(exc.body, dict) else {}
+    details = body.get("error") if isinstance(body.get("error"), dict) else body
+    return exc.status_code in (400, 404) and details.get("code") == "model_not_found"
 
 
 def chat_client() -> OpenAI:
@@ -108,10 +114,24 @@ def transcribe(audio_bytes: bytes, filename: str, language_code: str | None = No
     if selected and selected.name == "openrouter":
         router = False  # The shared OpenAI key supplies transcription for OpenRouter conversations.
     model = config.OPENROUTER_ASR_MODEL if router else config.ASR_MODEL
-    kwargs = {"model": model, "file": (filename, audio_bytes)}
+    # OpenAI checks both the extension and the multipart content type. The
+    # browser supplies the actual container extension (WebM, MP4, Ogg, ...).
+    extension = filename.rsplit(".", 1)[-1].lower()
+    mime = {"webm": "audio/webm", "mp4": "audio/mp4", "ogg": "audio/ogg",
+            "wav": "audio/wav", "mp3": "audio/mpeg"}.get(extension, "application/octet-stream")
+    kwargs = {"model": model, "file": (filename, audio_bytes, mime)}
     if language_code:
         kwargs["language"] = language_code
-    resp = (chat_client() if router else client()).audio.transcriptions.create(**kwargs)
+    speech_client = chat_client() if router else client()
+    try:
+        resp = speech_client.audio.transcriptions.create(**kwargs)
+    except APIStatusError as exc:
+        if not router and model == "gpt-4o-mini-transcribe" and _missing_model(exc):
+            kwargs["model"] = "whisper-1"
+            resp = speech_client.audio.transcriptions.create(**kwargs)
+            model = "whisper-1"
+        else:
+            raise
     usage = getattr(resp, "usage", None)    # token usage is reported by the gpt-4o-*-transcribe models
     _record("asr", model, getattr(usage, "input_tokens", 0) or 0,
             getattr(usage, "output_tokens", 0) or 0)
@@ -135,7 +155,15 @@ def synthesize(text: str, instructions: str | None = None) -> bytes:
         kwargs = {"model": model, "voice": config.TTS_VOICE, "input": text, "response_format": "mp3"}
         if instructions and model.startswith("gpt-4o-mini-tts"):
             kwargs["instructions"] = instructions
-        return OpenAI(api_key=voice.key or selected.key, **_client_options()).audio.speech.create(**kwargs).content
+        speech_client = OpenAI(api_key=voice.key or (selected.key if selected else config.OPENAI_API_KEY), **_client_options())
+        try:
+            return speech_client.audio.speech.create(**kwargs).content
+        except APIStatusError as exc:
+            if model != "gpt-4o-mini-tts" or not _missing_model(exc):
+                raise
+            # Older OpenAI projects may only have access to the original TTS model.
+            kwargs.pop("instructions", None)
+            return speech_client.audio.speech.create(**{**kwargs, "model": "tts-1", "voice": "alloy"}).content
     if (selected and selected.name == "openrouter") or (not selected and config.TTS_PROVIDER == "browser"):
         return b""  # real chat, no paid TTS; learner can read the response
     if not selected and config.TTS_PROVIDER == "elevenlabs":

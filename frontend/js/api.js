@@ -21,6 +21,16 @@ function credentialHeaders() {
   return headers;
 }
 
+export function recordingFilename(blob) {
+  const mime = (blob.type || "").split(";")[0].toLowerCase();
+  const extension = {
+    "audio/webm": "webm", "video/webm": "webm",
+    "audio/mp4": "mp4", "video/mp4": "mp4", "audio/ogg": "ogg",
+    "audio/wav": "wav", "audio/x-wav": "wav", "audio/mpeg": "mp3"
+  }[mime];
+  return `speech.${extension || "webm"}`;
+}
+
 async function request(method, path, body, isForm = false) {
   if (USE_MOCK) return mock(method, path, body);
   const options = { method, headers: { ...credentialHeaders(), ...await authHeaders() } };
@@ -65,7 +75,7 @@ export const api = {
   sendTurn: (sessionId, { audioBlob, text }) => {
     const form = new FormData();
     form.append("session_id", sessionId);
-    if (audioBlob) form.append("audio", audioBlob, "speech.webm");
+    if (audioBlob) form.append("audio", audioBlob, recordingFilename(audioBlob));
     if (text) form.append("text", text);
     return request("POST", "/session/turn", form, true);
   },
@@ -75,7 +85,7 @@ export const api = {
   sendTurnStream: async (sessionId, { audioBlob, text }, onEvent) => {
     const form = new FormData();
     form.append("session_id", sessionId);
-    if (audioBlob) form.append("audio", audioBlob, "speech.webm");
+    if (audioBlob) form.append("audio", audioBlob, recordingFilename(audioBlob));
     if (text) form.append("text", text);
     if (USE_MOCK) {
       const result = await mock("POST", "/session/turn", form);

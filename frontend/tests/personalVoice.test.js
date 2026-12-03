@@ -8,7 +8,8 @@ const storage = values => ({ getItem: key => values.get(key) ?? null, setItem: (
 globalThis.sessionStorage = storage(old);
 globalThis.localStorage = storage(choices);
 let lastHeaders;
-globalThis.fetch = async (_url, options) => { lastHeaders = options.headers; return { ok: true, json: async () => ({}) }; };
+let lastBody;
+globalThis.fetch = async (_url, options) => { lastHeaders = options.headers; lastBody = options.body; return { ok: true, json: async () => ({}) }; };
 
 const { api } = await import('../js/api.js');
 
@@ -33,4 +34,11 @@ test('choices clear independently', async () => {
   api.clearPersonalKey();
   await api.getLearner(1);
   assert.equal(lastHeaders['X-Tutor-Provider'], undefined);
+});
+
+test('mic upload uses the recorded container extension and content type', async () => {
+  await api.sendTurn(1, { audioBlob: new Blob(['voice'], { type: 'audio/mp4' }) });
+  const file = lastBody.get('audio');
+  assert.equal(file.name, 'speech.mp4');
+  assert.equal(file.type, 'audio/mp4');
 });

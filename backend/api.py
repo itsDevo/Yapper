@@ -62,13 +62,23 @@ def _voice_error_detail(exc: Exception) -> str:
     if isinstance(exc, RuntimeError):
         return str(exc)
     if isinstance(exc, APIStatusError):
+        body = exc.body if isinstance(exc.body, dict) else {}
+        error = body.get("error") if isinstance(body.get("error"), dict) else body
+        code = str(error.get("code") or "")
+        message = str(error.get("message") or "").lower()
         if exc.status_code == 401:
             return "Speech provider rejected the API key. Check the selected provider's key."
         if exc.status_code == 402:
             return "Speech provider needs credits. You can use browser voice or type your message."
         if exc.status_code == 429:
             return "Speech provider rate limit reached. Wait a moment or type your message."
-        return f"Speech provider rejected the request (HTTP {exc.status_code}). Check the speech model."
+        if code == "model_not_found" or "model does not exist" in message or "access to model" in message:
+            return "The selected OpenAI speech model is unavailable for this project. Check ASR_MODEL and TTS_MODEL in Vercel."
+        if exc.status_code == 400 and ("audio" in message or "file" in message or "format" in message):
+            return "OpenAI could not read this recording. Try a longer message or a different browser."
+        if exc.status_code == 400:
+            return "OpenAI rejected the speech request (400). Check the server's ASR_MODEL and TTS_MODEL settings."
+        return f"Speech provider rejected the request (HTTP {exc.status_code})."
     if isinstance(exc, (APIConnectionError, APITimeoutError)):
         return "Speech provider could not be reached. Check your connection or type your message."
     return "Speech provider failed. You can continue by typing."
@@ -370,7 +380,11 @@ async def _prepare_turn(session_id: int, text: str | None, audio: UploadFile | N
             with Timer() as t:
                 user_text = asr.speech_to_text(audio_bytes, audio.filename or "speech.webm", learner["target_language"])
         except APIStatusError as exc:
-            log.warning("Speech transcription provider rejected request: status=%s", exc.status_code)
+            error = exc.body if isinstance(exc.body, dict) else {}
+            details = error.get("error") if isinstance(error.get("error"), dict) else error
+            code = details.get("code")
+            log.warning("Speech transcription rejected: status=%s code=%s model=%s file_type=%s",
+                        exc.status_code, code, config.ASR_MODEL, audio.content_type)
             raise HTTPException(502, _voice_error_detail(exc)) from exc
         except (APIConnectionError, APITimeoutError) as exc:
             log.warning("Speech transcription provider connection failed: %s", type(exc).__name__)

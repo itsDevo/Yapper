@@ -17,6 +17,7 @@ let recording = false;
 let recordingTask = null;
 let browserTask = null;
 let browserFallback = false;
+let playbackFallback = false;
 let scenario = "free conversation";
 let language = null;          // chosen in the setup screen
 let pendingSession = null;
@@ -173,8 +174,13 @@ async function discardPending() {
 async function speak(b64) {
   if (!getAudioPreferences().autoPlay) { setOrb("idle"); return; }
   setOrb("speaking");
-  if (b64) await playBase64(b64);
-  else if (browserSpeechAvailable())
+  if (b64) {
+    try { await playBase64(b64); }
+    catch (err) {
+      notify(t("t_audio_fail"), err.message, "failed");
+      if (browserSpeechAvailable()) await speakInBrowser($("caption-tutor").textContent, getLanguage(), getAudioPreferences().playbackRate);
+    }
+  } else if (browserSpeechAvailable())
     await speakInBrowser($("caption-tutor").textContent, getLanguage(), getAudioPreferences().playbackRate);
   if (orb?.state === "speaking") setOrb("idle");
 }
@@ -212,7 +218,7 @@ async function startSession() {
     showView("talk-live");
     addMessage("tutor", res.tutor_text);
     if (res.audio_error) {
-      if (res.audio_error.includes("credits")) browserFallback = true;
+      playbackFallback = true;
       notify(t("t_audio_fail"), res.audio_error, "failed");
     }
     await speak(res.audio_b64);
@@ -252,22 +258,29 @@ async function sendTurn(payload) {
         renderLiveTitle();
         caption("caption-user", event.user_text);
         caption("caption-tutor", event.tutor_text);
-        if (!interrupted && (browserFallback || getLearner()?.tts_enabled === false) && getAudioPreferences().autoPlay && browserSpeechAvailable()) {
+        if (!interrupted && (playbackFallback || getLearner()?.tts_enabled === false) && getAudioPreferences().autoPlay && browserSpeechAvailable()) {
           setOrb("speaking");
           await speakInBrowser(event.tutor_text, getLanguage(), getAudioPreferences().playbackRate);
           setOrb("thinking");
         }
-      } else if (event.type === "audio" && event.audio_b64 && !interrupted && !browserFallback && getAudioPreferences().autoPlay) {
+      } else if (event.type === "audio" && event.audio_b64 && !interrupted && !playbackFallback && getAudioPreferences().autoPlay) {
         setOrb("speaking");
-        await playBase64(event.audio_b64);
-        playedAudioChunk = true;
+        try {
+          await playBase64(event.audio_b64);
+          playedAudioChunk = true;
+        } catch (err) {
+          playbackFallback = true;
+          notify(t("t_audio_fail"), err.message, "failed");
+          if (!playedAudioChunk && browserSpeechAvailable())
+            await speakInBrowser(event.tutor_text || $("caption-tutor").textContent, getLanguage(), getAudioPreferences().playbackRate);
+        }
         setOrb("thinking");
       } else if (event.type === "done") {
         setStatus(`${(event.timings_ms.total / 1000).toFixed(1)} s`);
       } else if (event.type === "audio_error") {
-        const canSwitch = !browserFallback && browserSpeechAvailable();
+        const canSwitch = !playbackFallback && browserSpeechAvailable();
         if (canSwitch) {
-          browserFallback = true;
+          playbackFallback = true;
           if (!playedAudioChunk && !interrupted && getAudioPreferences().autoPlay)
             await speakInBrowser($("caption-tutor").textContent, getLanguage(), getAudioPreferences().playbackRate);
         }
@@ -277,6 +290,7 @@ async function sendTurn(payload) {
     setOrb("idle");
   } catch (e) {
     setOrb("idle");
+    if (payload.audioBlob && (e.status === 502 || e.status === 503) && browserRecognitionAvailable()) browserFallback = true;
     const message = e.status === 422 ? t("cant_hear") : e.message;
     setStatus(message, "failed");
     notify(t("t_send_fail"), message, "failed");
