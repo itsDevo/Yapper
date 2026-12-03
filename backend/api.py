@@ -156,8 +156,8 @@ async def provider_usage():
     return {"chat": {"openai": bool(config.OPENAI_API_KEY), "openrouter": bool(config.OPENROUTER_API_KEY)},
             "voice": {"openai": bool(config.OPENAI_API_KEY), "elevenlabs": bool(config.ELEVENLABS_API_KEY and config.ELEVENLABS_VOICE_ID), "browser": True},
             "default_chat": default_chat, "default_voice": default_voice,
-            "allowance": {"remaining": provider_quota.remaining(current_user_id.get()) if config.AUTH_ENABLED else config.DAILY_PROVIDER_UNITS,
-                          "max": config.DAILY_PROVIDER_UNITS, "unit": "weighted_requests", "resets": "00:00 UTC"}}
+            "allowance": {"remaining": provider_quota.remaining(current_user_id.get()) if config.AUTH_ENABLED else provider_quota.daily_limit(),
+                          "max": provider_quota.daily_limit(), "unit": "weighted_requests", "resets": "00:00 UTC"}}
 
 
 def _admin_or_403() -> None:

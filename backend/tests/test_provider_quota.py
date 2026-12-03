@@ -9,6 +9,13 @@ from data import db
 
 
 class ProviderQuotaTests(unittest.TestCase):
+    def test_temporary_allowance_expires_after_utc_date(self):
+        with patch.object(config, "DAILY_PROVIDER_UNITS", 1_000_000), \
+             patch.object(config, "DAILY_PROVIDER_UNITS_UNTIL", "2026-12-03"), \
+             patch.object(config, "DAILY_PROVIDER_UNITS_AFTER", 60):
+            self.assertEqual(provider_quota.daily_limit("2026-12-03"), 1_000_000)
+            self.assertEqual(provider_quota.daily_limit("2026-12-04"), 60)
+
     def test_atomic_daily_allowance_caps_spending_requests(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp, patch.object(config, "DATABASE_URL", ""), \
              patch.object(db, "DB_PATH", Path(temp) / "usage.sqlite"), patch.object(config, "DAILY_PROVIDER_UNITS", 5):
